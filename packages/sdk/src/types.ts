@@ -232,8 +232,8 @@ export const MIN_YEAR = 1990;
  */
 export const CATALOG = {
   makes: 1_611,
-  models: 42_378,
-  modelYears: 197_380,
+  models: 42_380,
+  modelYears: 197_390,
   yearFrom: MIN_YEAR,
   yearTo: 2027,
 } as const;
