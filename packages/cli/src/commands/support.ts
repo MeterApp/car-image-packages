@@ -59,7 +59,7 @@ export const supportCommand: CommandDefinition = {
 function printBundledPricing(ctx: CommandContext, error: unknown): void {
   const list = bundledPriceList();
   const reason = error instanceof Error ? error.message : String(error);
-  ctx.io.stderr(`Could not read the live prices (${reason}). These are the prices this CLI bundled on ${list.updatedAt}; current prices: https://carimage.dev/pricing\n`);
+  ctx.io.stderr(`Could not read the live prices (${reason}). These are the prices this CLI bundled on ${list.updatedAt}; current prices: https://carimage.dev/pricing?ref=cli\n`);
   const price = (plan: PriceListPlan, interval: "month" | "year") => {
     const cents = planPriceCentsFrom(list, plan, interval);
     return typeof cents === "number" ? formatUsd(cents) : "custom";

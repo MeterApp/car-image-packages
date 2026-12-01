@@ -41,7 +41,7 @@ describe("onboarding banner", () => {
     const pro = PLAN_ALLOWANCES.pro;
     const business = PLAN_ALLOWANCES.business;
     expect(banner).toContain(`Pro ${formatUsd(pro.monthlyUsd * 100)}/mo ${pro.vehicleImages.toLocaleString("en-US")} · Business ${formatUsd(business.monthlyUsd * 100)}/mo ${business.vehicleImages.toLocaleString("en-US")}`);
-    expect(banner).toContain(`(prices as of ${BUNDLED_PRICES_UPDATED_AT}, offline; current prices: https://carimage.dev/pricing)`);
+    expect(banner).toContain(`(prices as of ${BUNDLED_PRICES_UPDATED_AT}, offline; current prices: https://carimage.dev/pricing?ref=cli)`);
   });
 });
 
@@ -74,7 +74,7 @@ describe("car-image pricing", () => {
       throw new TypeError("fetch failed");
     };
     expect(await main(["pricing"], { env: env(), io: io(), fetch: offline, skipUpdateCheck: true })).toBe(0);
-    expect(err.join("")).toContain(`bundled on ${BUNDLED_PRICES_UPDATED_AT}; current prices: https://carimage.dev/pricing`);
+    expect(err.join("")).toContain(`bundled on ${BUNDLED_PRICES_UPDATED_AT}; current prices: https://carimage.dev/pricing?ref=cli`);
     const text = out.join("");
     expect(text).toMatch(new RegExp(`Pro\\s+\\${formatUsd(PLAN_ALLOWANCES.pro.monthlyUsd * 100)}\\s+\\${formatUsd(PLAN_ALLOWANCES.pro.yearlyUsd * 100)}`));
     expect(text).toContain(`100 enhanced ${formatUsd(PACK_PRICES.enhanced[100])}`);

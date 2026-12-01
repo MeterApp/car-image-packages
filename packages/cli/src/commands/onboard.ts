@@ -29,7 +29,7 @@ function planLine(list: PriceList): string {
     return typeof cents === "number" ? `${name} ${formatUsd(cents)}/mo ${count(images(code))}` : `${name} ${count(images(code))}`;
   });
   const line = [`Free ${count(images("free"))} vehicle images per account`, ...paid, "each image (a vehicle in one color from one angle) as often as you like, any size"].join(" · ");
-  return list.source === "live" ? line : `${line}\n(prices as of ${list.updatedAt}, offline; current prices: https://carimage.dev/pricing)`;
+  return list.source === "live" ? line : `${line}\n(prices as of ${list.updatedAt}, offline; current prices: https://carimage.dev/pricing?ref=cli)`;
 }
 
 /**
