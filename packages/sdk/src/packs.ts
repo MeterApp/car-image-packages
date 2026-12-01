@@ -41,7 +41,7 @@ export const VEHICLE_PACK_PRICED_IMAGES = 3;
  * SDK release.
  *
  * @deprecated Read the live rate card with `client.priceList()` (its `packs`)
- * or price a pack with `client.packPrice()`; https://carimage.dev/pricing#packs.
+ * or price a pack with `client.packPrice()`; https://carimage.dev/pricing?ref=sdk#packs.
  */
 export const PACK_PRICES: Readonly<Record<PackQuality, Readonly<Record<PackSize, number>>>> = {
   standard: { 100: 24_500, 500: 74_500, 2_500: 249_500, 10_000: 749_500 },

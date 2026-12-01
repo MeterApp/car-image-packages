@@ -90,7 +90,7 @@ describe("priceListFromPricing", () => {
 
   it("reads dollars when an older server sends no cents, and add_ons when there is no image_packs", () => {
     const body = documentBody();
-    const data = { ...body.data, image_packs: undefined, plans: body.data.plans.map(({ monthly_cents, yearly_cents, ...plan }) => plan) };
+    const data = { ...body.data, image_packs: undefined, plans: body.data.plans.map((plan) => Object.fromEntries(Object.entries(plan).filter(([key]) => key !== "monthly_cents" && key !== "yearly_cents"))) };
     const list = priceListFromPricing({ data });
     expect(list.plans.business).toEqual({ monthlyCents: 3_300, yearlyCents: 33_000 });
     expect(list.packs.enhanced?.[2_500]).toBe(7_500);

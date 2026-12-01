@@ -5,7 +5,7 @@
  * `bundledPriceList()` is the snapshot this SDK version shipped with, used only
  * when the document cannot be read (offline, a non-2xx answer or a malformed
  * body). The server repository holds the definitions (`lib/plans.ts`,
- * `lib/image-packs.ts`); https://carimage.dev/pricing shows them.
+ * `lib/image-packs.ts`); https://carimage.dev/pricing?ref=sdk shows them.
  */
 import { PACK_PRICES, PACK_QUALITIES, PACK_SIZES, packTierFor, VEHICLE_PACK_PRICED_IMAGES, type PackQuality, type PackSize, type PackUnit } from "./packs.js";
 import type { PricingResponse } from "./support.js";
