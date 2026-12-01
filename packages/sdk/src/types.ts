@@ -262,8 +262,12 @@ export const FREE_VEHICLE_IMAGES = 30;
 export const FREE_COURTESY_VEHICLE_IMAGES = 30;
 
 /**
- * The self-serve plans since 2026-10-25, for help text and agents that
- * cannot fetch `GET /api/v1/pricing` (the live figures). A vehicle image is
+ * The self-serve plans since 2026-10-25. The allowances (vehicle images,
+ * period, courtesy, credits) are current; `monthlyUsd` and `yearlyUsd` are the
+ * prices this SDK version bundled (BUNDLED_PRICES_UPDATED_AT), a snapshot and
+ * offline fallback only: prices change on the server without an SDK release,
+ * so read them with `client.priceList()` / `client.planPrice()` (the live
+ * `GET /api/v1/pricing`) or https://carimage.dev/pricing. A vehicle image is
  * one vehicle in one color from one angle, counted once a month (on Free,
  * once per account: `period: "lifetime"`, with a one-time courtesy) and
  * delivered as often as needed, whether the catalog has it ready or prepares

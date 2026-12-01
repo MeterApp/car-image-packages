@@ -1,5 +1,6 @@
 import type { AgentLimitResponse, AgentPurchaseResponse, CheckoutLinkInput, BillingLinkResponse, CheckoutStatusResponse, HelpResponse, PricingResponse, PurchasePlanInput } from "./support.js";
 import { CarImageError } from "./errors.js";
+import { bundledPriceList, packPriceCentsFrom, planPriceCentsFrom, priceListFromPricing, type PriceInterval, type PriceList, type PriceListPlan, type QuotedPrice } from "./pricing.js";
 import type {
   CreatedPackBatchResponse, PackBatchInput, PackBatchItemInput, PackBatchResponse, PackExportInput, PackExportResponse, PackImageOptions,
   PackImageResult, PackListResponse, PackManifestResponse, PackQuality, PackQuoteResponse, PackResponse, PackUnit,
@@ -343,6 +344,8 @@ export class CarImageClient {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private failure: LastFailure | null = null;
+  /** The live price list, read once per client (`priceList()`); cleared when a read fails so the next call tries again. */
+  private livePrices: Promise<PriceList> | null = null;
 
   constructor(options: CarImageClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? readEnv("CAR_IMAGE_API_URL") ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -1343,6 +1346,67 @@ export class CarImageClient {
   /** The public pricing document: plans, their vehicle images, Image Packs and the live 3D cost. Credits are not sold. */
   async pricing(options: RequestOptions = {}): Promise<PricingResponse> {
     return this.json<PricingResponse>(await this.send("/api/v1/pricing", { ...options, auth: "none" }));
+  }
+
+  /**
+   * Plan and Image Pack prices from the live pricing document
+   * (`GET /api/v1/pricing`, no key), read once per client and cached; pass
+   * `refresh: true` to read it again. Never throws for pricing reasons: when
+   * the document cannot be read (offline, a non-2xx answer, a malformed body)
+   * it answers this SDK version's bundled snapshot with `source: "bundled"`
+   * and the reason in `fallbackReason`, and the next call tries again.
+   */
+  async priceList(options: RequestOptions & { refresh?: boolean } = {}): Promise<PriceList> {
+    const { refresh, ...requestOptions } = options;
+    if (!refresh && this.livePrices) {
+      try {
+        return await this.livePrices;
+      } catch {
+        // A read another call started failed; fall through and try again.
+      }
+    }
+    const attempt = this.pricing(requestOptions).then(priceListFromPricing);
+    this.livePrices = attempt;
+    try {
+      return await attempt;
+    } catch (error) {
+      if (this.livePrices === attempt) this.livePrices = null;
+      return bundledPriceList(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /**
+   * A plan's price in US cents (`interval` month by default) from
+   * `priceList()`: live, or the bundled snapshot offline (`source`). `cents`
+   * is null where the price is negotiated (Enterprise).
+   */
+  async planPrice(plan: PriceListPlan, interval: PriceInterval = "month", options: RequestOptions = {}): Promise<QuotedPrice> {
+    const list = await this.priceList(options);
+    const live = planPriceCentsFrom(list, plan, interval);
+    if (live !== undefined) return { cents: live, source: list.source, updatedAt: list.updatedAt };
+    const bundled = bundledPriceList();
+    const cents = planPriceCentsFrom(bundled, plan, interval);
+    if (cents === undefined) throw new RangeError(`unknown plan "${plan}"`);
+    return { cents, source: "bundled", updatedAt: bundled.updatedAt };
+  }
+
+  /**
+   * One-time price in US cents of an Image Pack (or, with `unit: "vehicle"`,
+   * a Vehicle Pack) of `units` units at `quality`, priced by the tier the
+   * quantity falls in, from the live rate card (`priceList()`). A quality the
+   * live document does not list (not on sale) and an unreadable document fall
+   * back to the bundled snapshot (`source: "bundled"`).
+   */
+  async packPrice(units: number, quality: PackQuality, options: { unit?: PackUnit } & RequestOptions = {}): Promise<QuotedPrice & { cents: number }> {
+    if (!Number.isInteger(units) || units < 1) throw new RangeError("units must be a positive integer");
+    const { unit = "image", ...requestOptions } = options;
+    const list = await this.priceList(requestOptions);
+    const live = packPriceCentsFrom(list, units, quality, unit);
+    if (live !== undefined) return { cents: live, source: list.source, updatedAt: list.updatedAt };
+    const bundled = bundledPriceList();
+    const cents = packPriceCentsFrom(bundled, units, quality, unit);
+    if (cents === undefined) throw new RangeError(`unknown pack quality "${quality}"`);
+    return { cents, source: "bundled", updatedAt: bundled.updatedAt };
   }
 
   /** Product help. Queries are recorded privately; send no secrets or customer email text. */

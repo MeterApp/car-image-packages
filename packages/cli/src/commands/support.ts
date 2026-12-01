@@ -1,10 +1,19 @@
-import type { CommandDefinition } from "../context.js";
+import { PACK_SIZES, PLAN_ALLOWANCES, bundledPriceList, formatUsd, packPriceCentsFrom, planPriceCentsFrom, type PriceListPlan } from "@meterapp/car-image-sdk";
+import type { CommandContext, CommandDefinition } from "../context.js";
 import { CliError } from "../errors.js";
 import { printJson, table } from "../output.js";
 export const pricingCommand: CommandDefinition = {
   name: "pricing", summary: "Plans (vehicle images a month), Image Packs, 3D cost and checkout links (free, no key needed)", usage: "car-image pricing [--json]",
   async run(ctx) {
-    const result = await ctx.clientContext.client.pricing();
+    let result: Awaited<ReturnType<typeof ctx.clientContext.client.pricing>>;
+    try {
+      result = await ctx.clientContext.client.pricing();
+    } catch (error) {
+      // --json answers only the live document; a person offline still sees the bundled prices, marked as such.
+      if (ctx.io.json) throw error;
+      printBundledPricing(ctx, error);
+      return 0;
+    }
     if (ctx.io.json) printJson(ctx.io, result);
     else {
       const count = (value: number | null | undefined, fallback: string) => (value === null ? "custom" : value === undefined ? fallback : value.toLocaleString("en-US"));
@@ -45,3 +54,22 @@ export const supportCommand: CommandDefinition = {
     return 0;
   },
 };
+
+/** `car-image pricing` when GET /api/v1/pricing cannot be read: the SDK's bundled snapshot, said to be one. */
+function printBundledPricing(ctx: CommandContext, error: unknown): void {
+  const list = bundledPriceList();
+  const reason = error instanceof Error ? error.message : String(error);
+  ctx.io.stderr(`Could not read the live prices (${reason}). These are the prices this CLI bundled on ${list.updatedAt}; current prices: https://carimage.dev/pricing\n`);
+  const price = (plan: PriceListPlan, interval: "month" | "year") => {
+    const cents = planPriceCentsFrom(list, plan, interval);
+    return typeof cents === "number" ? formatUsd(cents) : "custom";
+  };
+  const rows = (Object.keys(PLAN_ALLOWANCES) as Array<keyof typeof PLAN_ALLOWANCES>).map((code) => {
+    const plan = PLAN_ALLOWANCES[code];
+    return [code[0]!.toUpperCase() + code.slice(1), price(code, "month"), price(code, "year"), `${plan.vehicleImages.toLocaleString("en-US")}${plan.period === "lifetime" ? " per account" : ""}`, plan.creditsPerMonth.toLocaleString("en-US")];
+  });
+  rows.push(["Enterprise", "custom", "custom", "custom", "custom"]);
+  ctx.io.stdout(table(rows, ["Plan", "Monthly", "Yearly", "Vehicle images/mo", "Credits/mo"]) + "\n");
+  const packs = PACK_SIZES.map((size) => `${size.toLocaleString("en-US")} enhanced ${formatUsd(packPriceCentsFrom(list, size, "enhanced") ?? 0)}`);
+  ctx.io.stdout(`Image Packs (one-time, self-host for good): ${packs.join(", ")} · car-image packs buy --images <n>\n`);
+}
