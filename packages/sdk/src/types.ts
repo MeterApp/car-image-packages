@@ -272,9 +272,9 @@ export const FREE_COURTESY_VEHICLE_IMAGES = 30;
  */
 export const PLAN_ALLOWANCES = {
   free: { monthlyUsd: 0, yearlyUsd: 0, vehicleImages: FREE_VEHICLE_IMAGES, period: "lifetime", courtesyImages: FREE_COURTESY_VEHICLE_IMAGES, creditsPerMonth: 0 },
-  starter: { monthlyUsd: 29, yearlyUsd: 290, vehicleImages: 100, period: "month", courtesyImages: 0, creditsPerMonth: 100 },
-  pro: { monthlyUsd: 49, yearlyUsd: 490, vehicleImages: 2_500, period: "month", courtesyImages: 0, creditsPerMonth: 1_000 },
-  business: { monthlyUsd: 99, yearlyUsd: 990, vehicleImages: 10_000, period: "month", courtesyImages: 0, creditsPerMonth: 4_000 },
+  starter: { monthlyUsd: 59, yearlyUsd: 490, vehicleImages: 100, period: "month", courtesyImages: 0, creditsPerMonth: 100 },
+  pro: { monthlyUsd: 99, yearlyUsd: 790, vehicleImages: 2_500, period: "month", courtesyImages: 0, creditsPerMonth: 1_000 },
+  business: { monthlyUsd: 199, yearlyUsd: 1_590, vehicleImages: 10_000, period: "month", courtesyImages: 0, creditsPerMonth: 4_000 },
 } as const;
 
 /** A make logo costs this many credits per delivery, on every meter. */

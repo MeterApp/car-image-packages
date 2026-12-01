@@ -12,7 +12,7 @@ export const onboardCommand: CommandDefinition = {
   usage: "car-image [onboard]",
   async run(ctx: CommandContext): Promise<number> {
     const { io } = ctx;
-    io.stdout(`${paint(io, "bold", "Car Image API")} — studio-quality vehicle renders for agents, apps and browsers.\nFree 30 vehicle images per account · Pro $49/mo 2,500 · Business $99/mo 10,000 · each image (a vehicle in one color from one angle) as often as you like, any size\n\n`);
+    io.stdout(`${paint(io, "bold", "Car Image API")} — studio-quality vehicle renders for agents, apps and browsers.\nFree 30 vehicle images per account · Pro $99/mo 2,500 · Business $199/mo 10,000 · each image (a vehicle in one color from one angle) as often as you like, any size\n\n`);
 
     if (!ctx.clientContext.apiKey) {
       io.stdout(`${paint(io, "bold", "Step 1/3")} Sign in\n`);

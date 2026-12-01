@@ -35,9 +35,9 @@ export const VEHICLE_PACK_PRICED_IMAGES = 3;
 
 /** One-time price in US cents of each quick-buy size, per quality (the server's PACK_PRICES; a test keeps them equal): the rate card of the tiers. */
 export const PACK_PRICES: Readonly<Record<PackQuality, Readonly<Record<PackSize, number>>>> = {
-  standard: { 100: 4_900, 500: 14_900, 2_500: 49_900, 10_000: 149_900 },
-  enhanced: { 100: 9_900, 500: 29_900, 2_500: 99_900, 10_000: 299_900 },
-  premium: { 100: 19_900, 500: 59_900, 2_500: 199_900, 10_000: 599_900 },
+  standard: { 100: 24_500, 500: 74_500, 2_500: 249_500, 10_000: 749_500 },
+  enhanced: { 100: 49_500, 500: 149_500, 2_500: 499_500, 10_000: 1_499_500 },
+  premium: { 100: 99_500, 500: 299_500, 2_500: 999_500, 10_000: 2_999_500 },
 };
 
 /** The tier a quantity falls in: the largest quick-buy size at or under it. */
