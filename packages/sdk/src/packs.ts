@@ -5,7 +5,8 @@
  * when a plan ends). An Image Pack's unit is one vehicle in one view, in any
  * color, size and format; a Vehicle Pack's unit is one make, model and year
  * in every view. Any quantity from 100 is sold, priced per unit by the tier
- * it falls in (`packPriceCents`). Every account may buy one (since
+ * it falls in (`client.packPrice()` reads the live rate card; the bundled
+ * `packPriceCents` is an offline fallback). Every account may buy one (since
  * 2026-10-25); `listPacks()` lists the quick-buy offers and `custom` says how
  * any other quantity is priced. Every pack endpoint is free: the pack is paid
  * at Checkout.
@@ -33,7 +34,15 @@ export const VEHICLE_PACK_VIEWS = 9;
 /** The images one vehicle is priced as: all of its views for the price of three. */
 export const VEHICLE_PACK_PRICED_IMAGES = 3;
 
-/** One-time price in US cents of each quick-buy size, per quality (the server's PACK_PRICES; a test keeps them equal): the rate card of the tiers. */
+/**
+ * One-time price in US cents of each quick-buy size, per quality: the rate
+ * card of the tiers as this SDK version bundled it (BUNDLED_PRICES_UPDATED_AT).
+ * A snapshot and offline fallback only: prices change on the server without an
+ * SDK release.
+ *
+ * @deprecated Read the live rate card with `client.priceList()` (its `packs`)
+ * or price a pack with `client.packPrice()`; https://carimage.dev/pricing#packs.
+ */
 export const PACK_PRICES: Readonly<Record<PackQuality, Readonly<Record<PackSize, number>>>> = {
   standard: { 100: 24_500, 500: 74_500, 2_500: 249_500, 10_000: 749_500 },
   enhanced: { 100: 49_500, 500: 149_500, 2_500: 499_500, 10_000: 1_499_500 },
@@ -48,9 +57,13 @@ export function packTierFor(units: number): PackSize {
 }
 
 /**
- * One-time price in US cents of `units` units at `quality`: the units times
- * their tier's per-image rate (times VEHICLE_PACK_PRICED_IMAGES for a Vehicle Pack),
- * rounded to the cent; what the server charges (a test keeps them equal).
+ * One-time price in US cents of `units` units at `quality` on the bundled
+ * PACK_PRICES snapshot: the units times their tier's per-image rate (times
+ * VEHICLE_PACK_PRICED_IMAGES for a Vehicle Pack), rounded to the cent. The
+ * server may charge another price since this SDK version was released.
+ *
+ * @deprecated Use `await client.packPrice(units, quality, { unit })`, which
+ * reads the live rate card and falls back to this snapshot offline.
  */
 export function packPriceCents(units: number, quality: PackQuality, unit: PackUnit = "image"): number {
   const tier = packTierFor(units);

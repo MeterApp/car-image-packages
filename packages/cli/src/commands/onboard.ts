@@ -1,6 +1,36 @@
+import { FREE_VEHICLE_IMAGES, PLAN_ALLOWANCES, formatUsd, planPriceCentsFrom, type CarImageClient, type PriceList, type PricingPlan } from "@meterapp/car-image-sdk";
 import type { CommandContext, CommandDefinition } from "../context.js";
-import { paint } from "../output.js";
+import { paint, type Io } from "../output.js";
 import { runDoctorCommand } from "./doctor.js";
+
+/** How long onboarding waits for the price list before it prints the bundled prices. */
+const PRICE_LIST_TIMEOUT_MS = 3_000;
+
+/**
+ * The two-line banner: the plans at their live prices (GET /api/v1/pricing,
+ * no key), or at the SDK's bundled prices with a note when the price list
+ * cannot be read.
+ */
+export async function onboardBanner(io: Pick<Io, "color">, client: Pick<CarImageClient, "priceList">): Promise<string> {
+  const list = await client.priceList({ timeoutMs: PRICE_LIST_TIMEOUT_MS, retries: 0 });
+  return `${paint(io, "bold", "Car Image API")} — studio-quality vehicle renders for agents, apps and browsers.\n${planLine(list)}\n\n`;
+}
+
+function planLine(list: PriceList): string {
+  const plans: PricingPlan[] = list.document?.data.plans ?? [];
+  const images = (code: "free" | "pro" | "business"): number | null | undefined => {
+    const plan = plans.find((candidate) => candidate.id === code);
+    return plan ? (plan.included.vehicle_images_per_month ?? plan.images_per_month) : code === "free" ? FREE_VEHICLE_IMAGES : PLAN_ALLOWANCES[code].vehicleImages;
+  };
+  const count = (value: number | null | undefined) => (typeof value === "number" ? value.toLocaleString("en-US") : "custom");
+  const paid = (["pro", "business"] as const).map((code) => {
+    const cents = planPriceCentsFrom(list, code);
+    const name = code === "pro" ? "Pro" : "Business";
+    return typeof cents === "number" ? `${name} ${formatUsd(cents)}/mo ${count(images(code))}` : `${name} ${count(images(code))}`;
+  });
+  const line = [`Free ${count(images("free"))} vehicle images per account`, ...paid, "each image (a vehicle in one color from one angle) as often as you like, any size"].join(" · ");
+  return list.source === "live" ? line : `${line}\n(prices as of ${list.updatedAt}, offline; current prices: https://carimage.dev/pricing)`;
+}
 
 /**
  * `car-image` with no arguments on a TTY: login if needed, show the account,
@@ -12,7 +42,7 @@ export const onboardCommand: CommandDefinition = {
   usage: "car-image [onboard]",
   async run(ctx: CommandContext): Promise<number> {
     const { io } = ctx;
-    io.stdout(`${paint(io, "bold", "Car Image API")} — studio-quality vehicle renders for agents, apps and browsers.\nFree 30 vehicle images per account · Pro $99/mo 2,500 · Business $199/mo 10,000 · each image (a vehicle in one color from one angle) as often as you like, any size\n\n`);
+    io.stdout(await onboardBanner(io, ctx.clientContext.client));
 
     if (!ctx.clientContext.apiKey) {
       io.stdout(`${paint(io, "bold", "Step 1/3")} Sign in\n`);
