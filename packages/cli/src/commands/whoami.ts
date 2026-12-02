@@ -3,7 +3,7 @@ import { CREDITS_PER_DOLLAR } from "@meterapp/car-image-sdk";
 import { maskKey } from "../config.js";
 import type { CommandContext, CommandDefinition } from "../context.js";
 import { CliError } from "../errors.js";
-import { flagString } from "../args.js";
+import { flagInteger, flagString } from "../args.js";
 import { creditsToUsd, formatInteger, keyValues, printJson, table } from "../output.js";
 
 /** What each plan's license means, in one line (/terms#license). */
@@ -22,7 +22,10 @@ export const whoamiCommand: CommandDefinition = {
     "car-image whoami campaigns [--from <date>] [--to <date>] [--json]\n" +
     "  campaigns: campaign tracking (the --campaign and --pieces of get and url) over [from, to): pieces, requests and loads by campaign,\n" +
     "  and the vehicles each campaign used. --from defaults to the start of this UTC month, --to to now; a date (2026-11-01) or an ISO timestamp,\n" +
-    "  at most 400 days apart. Free; needs the account:read scope",
+    "  at most 400 days apart. Free; needs the account:read scope\n" +
+    "car-image whoami images [--month <YYYY-MM>] [--limit <n>] [--cursor <cursor>] [--json]\n" +
+    "  images: the vehicle images counted toward the allowance in one UTC month (default: this month), oldest first.\n" +
+    "  --limit 1-1000 per page (default 100); pass the printed next cursor as --cursor for the next page. Free; needs the account:read scope",
   async run(ctx: CommandContext): Promise<number> {
     const { io, clientContext } = ctx;
     if (!clientContext.apiKey) {
@@ -30,7 +33,8 @@ export const whoamiCommand: CommandDefinition = {
     }
     const sub = ctx.args.positionals[0];
     if (sub === "campaigns") return runCampaigns(ctx);
-    if (sub !== undefined) throw new CliError(`Unknown whoami command "${sub}". Use campaigns, or no subcommand for the account.`, 2);
+    if (sub === "images") return runCountedImages(ctx);
+    if (sub !== undefined) throw new CliError(`Unknown whoami command "${sub}". Use campaigns or images, or no subcommand for the account.`, 2);
     const account = await clientContext.client.account();
     if (io.json) {
       printJson(io, { ...account, key_source: clientContext.keySource, base_url: clientContext.baseUrl });
@@ -121,5 +125,46 @@ async function runCampaigns(ctx: CommandContext): Promise<number> {
     );
   }
   if (data.truncated && !io.quiet) io.stderr("Only the 500 largest campaigns and vehicles are listed; narrow --from/--to for the rest.\n");
+  return 0;
+}
+
+/** `car-image whoami images`: GET /api/v1/account/vehicle-images, one page as a table. */
+async function runCountedImages(ctx: CommandContext): Promise<number> {
+  const { io, clientContext } = ctx;
+  const month = flagString(ctx.args.flags, "month");
+  if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new CliError(`Option --month must be YYYY-MM (received "${month}")`, 2);
+  const limit = flagInteger(ctx.args.flags, "limit", { min: 1, max: 1000 });
+  const cursor = flagString(ctx.args.flags, "cursor");
+  const result = await clientContext.client.listCountedImages({
+    ...(month !== undefined ? { month } : {}),
+    ...(limit !== undefined ? { limit } : {}),
+    ...(cursor ? { cursor } : {}),
+  });
+  if (io.json) {
+    printJson(io, result);
+    return 0;
+  }
+  const shown = result.period.month_start.slice(0, 7);
+  io.stdout(
+    `Vehicle images counted in ${shown}: ${formatInteger(result.total)}  (resets ${result.period.resets_at.slice(0, 10)})\n`
+  );
+  if (result.data.length === 0) {
+    if (!io.quiet) io.stdout(cursor ? "\nNo more vehicle images on this page.\n" : "\nNo vehicle images counted in this month.\n");
+    return 0;
+  }
+  io.stdout(
+    `\n${table(
+      result.data.map((row) => [
+        row.first_counted_at.slice(0, 19).replace("T", " "),
+        row.kind === "logo" ? `${row.make} (logo)` : [row.year, row.make, row.model].filter((part) => part !== null).join(" "),
+        row.view ?? "",
+        row.color ?? "",
+        [row.package, row.market].filter((part): part is string => Boolean(part)).join(" · "),
+        row.vehicle_id ?? "",
+      ]),
+      ["First counted (UTC)", "Vehicle", "View", "Color", "Package · market", "Id"]
+    )}\n`
+  );
+  if (result.next_cursor) io.stdout(`\nNext page: car-image whoami images --month ${shown}${limit !== undefined ? ` --limit ${limit}` : ""} --cursor ${result.next_cursor}\n`);
   return 0;
 }

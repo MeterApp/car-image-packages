@@ -220,6 +220,40 @@ describe("car-image get and url with vehicle ids and hex paint", () => {
     expect(await run(["whoami", "bogus"])).toBe(2);
   });
 
+  it("lists the month's counted vehicle images with whoami images", async () => {
+    const page = (next: string | null) => () =>
+      Response.json({
+        data: [
+          { kind: "vehicle", vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "front-3-4", color: "red", package: "trd", market: "AU", first_counted_at: "2026-12-02T10:00:00.000Z" },
+          { kind: "logo", vehicle_id: null, make: "toyota", model: null, year: null, view: null, color: null, package: null, market: null, first_counted_at: "2026-12-02T11:00:00.000Z" },
+        ],
+        period: { month_start: "2026-12-01T00:00:00.000Z", resets_at: "2027-01-01T00:00:00.000Z" },
+        total: 42,
+        next_cursor: next,
+        request_id: "r",
+      });
+    const { fetchImpl, seen } = mockFetch([page("c2"), page(null)]);
+    expect(await run(["whoami", "images", "--month", "2026-12", "--limit", "2", "--cursor", "c1"], fetchImpl)).toBe(0);
+    const url = new URL(seen[0]!.url);
+    expect(url.pathname).toBe("/api/v1/account/vehicle-images");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ month: "2026-12", limit: "2", cursor: "c1" });
+    const text = out.join("");
+    expect(text).toContain("Vehicle images counted in 2026-12: 42");
+    expect(text).toContain("2024 toyota camry");
+    expect(text).toContain("toyota (logo)");
+    expect(text).toContain("trd · AU");
+    expect(text).toContain("car-image whoami images --month 2026-12 --limit 2 --cursor c2");
+    out = [];
+    expect(await run(["whoami", "images", "--json"], fetchImpl)).toBe(0);
+    const json = JSON.parse(out.join(""));
+    expect(json.total).toBe(42);
+    expect(json.next_cursor).toBeNull();
+    expect(new URL(seen[1]!.url).search).toBe("");
+    expect(await run(["whoami", "images", "--month", "2026-13"])).toBe(2);
+    expect(await run(["whoami", "images", "--limit", "1001"])).toBe(2);
+    expect(seen).toHaveLength(2);
+  });
+
   it("rejects both selectors, a missing selector and a made-up color before any request", async () => {
     expect(await run(["get", "--vehicle", "veh_395yw8tn73ff8", "--make", "Porsche"])).toBe(2);
     expect(err.join("")).toContain("not both");

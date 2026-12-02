@@ -1890,6 +1890,51 @@ export interface MembersResponse {
   request_id: string;
 }
 
+/** `listCountedImages`: one UTC month of the vehicle images counted toward the allowance, a page at a time. */
+export interface CountedImagesParams {
+  /** `YYYY-MM`, not in the future. Default: the current UTC month. */
+  month?: string;
+  /** Images per page, 1 to 1000. Default 100. */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string;
+}
+
+/**
+ * One vehicle image counted toward the monthly allowance: a vehicle in one
+ * view and color (`kind: "vehicle"`), or a make logo (`kind: "logo"`, only
+ * `make` set). Counted once per month, however often it is requested.
+ */
+export interface CountedVehicleImage {
+  kind: "vehicle" | "logo";
+  vehicle_id: VehicleId | null;
+  make: string;
+  model: string | null;
+  year: number | null;
+  view: View | null;
+  color: string | null;
+  package: string | null;
+  market: Market | null;
+  /** ISO 8601: when it was first counted this month. */
+  first_counted_at: string;
+}
+
+/** `GET /api/v1/account/vehicle-images` and the `list_counted_images` tool: oldest first. */
+export interface CountedVehicleImagesResponse {
+  data: CountedVehicleImage[];
+  period: {
+    /** ISO 8601 start of the UTC month. */
+    month_start: string;
+    /** ISO 8601 start of the next UTC month, when the count resets. */
+    resets_at: string;
+  };
+  /** Images counted in the month; matches `limits_usage.vehicle_images_this_month.used` of `account()` for the current month. */
+  total: number;
+  /** Pass as `cursor` for the next page; null on the last page. */
+  next_cursor: string | null;
+  request_id: string;
+}
+
 export interface AccountResponse {
   data: {
     /** The organization this credential acts for, with the caller's role; absent on servers before organizations. */

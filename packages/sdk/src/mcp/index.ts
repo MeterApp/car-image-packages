@@ -157,6 +157,7 @@ export const MCP_TOOLSETS = {
     "checkout_status",
     "list_members",
     "list_webhooks",
+    "list_counted_images",
     "list_requests",
     "request_vehicle",
     "get_request",
@@ -530,6 +531,15 @@ export const MCP_TOOL_SCHEMAS = {
   get_account: z.object({}),
   list_members: z.object({}),
   list_webhooks: z.object({}),
+  list_counted_images: z.object({
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM")
+      .optional()
+      .describe("The UTC month, YYYY-MM, not in the future. Omit for the current month."),
+    limit: z.coerce.number().int().min(1).max(1000).optional().describe("Images per page, 1-1000. Default 100."),
+    cursor: z.string().min(1).max(2048).optional().describe("next_cursor from the previous page, to read the next one."),
+  }),
   report_image: z.strictObject({
     type: z
       .enum(IMAGE_REPORT_TYPES)
@@ -1333,6 +1343,13 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
     links: z.record(z.string(), z.string()).optional(),
     request_id: z.string().optional(),
   }),
+  list_counted_images: z.looseObject({
+    data: z.array(z.looseObject({ kind: z.string(), make: z.string(), first_counted_at: z.string() })),
+    period: z.looseObject({ month_start: z.string(), resets_at: z.string() }).optional(),
+    total: z.number().optional(),
+    next_cursor: z.string().nullable().optional(),
+    request_id: z.string().optional(),
+  }),
   list_members: z.looseObject({
     data: z.looseObject({
       organization: organizationSchema,
@@ -1583,6 +1600,14 @@ export function model3dSummary(model: Model3dSummaryInput, billing?: { credits_c
 export function membersSummary(data: { organization: { name: string }; members: readonly unknown[]; teams: readonly unknown[] }): string {
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return `${data.organization.name}: ${count(data.members.length, "member")}, ${count(data.teams.length, "team")}. Invites, removals and role changes are made on the dashboard by a person.`;
+}
+
+/** The one-line summary both servers put above list_counted_images. */
+export function countedImagesSummary(result: { data: readonly unknown[]; total: number; period: { month_start: string }; next_cursor: string | null }): string {
+  const month = result.period.month_start.slice(0, 7);
+  const count = (n: number) => `${n} vehicle image${n === 1 ? "" : "s"}`;
+  const page = result.next_cursor ? ` This page lists ${result.data.length}, oldest first; pass next_cursor as cursor for the next page.` : "";
+  return `${count(result.total)} counted toward the allowance in ${month}.${page}`;
 }
 
 /** The one-line summary both servers put above list_webhooks. */
@@ -1938,6 +1963,15 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
       "Free, read only. List the members of the organization this connection acts for, with their roles (viewer, member, admin, owner), and its teams with their members. Inviting, removing people and changing roles happen on the dashboard, done by a person; never claim you did them.",
     inputSchema: MCP_TOOL_SCHEMAS.list_members,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.list_members,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  list_counted_images: {
+    name: "list_counted_images",
+    title: "List counted vehicle images",
+    description:
+      "Free. Read only: lists the vehicle images this organization has counted toward its monthly allowance in one UTC month (default: the current month), oldest first: each vehicle (make, model, year, view, color, package, market, vehicle id) or make logo, with when it was first counted. total is the month's count, the same number get_account reports as vehicle images used. Paginated: pass next_cursor back as cursor until it is null.",
+    inputSchema: MCP_TOOL_SCHEMAS.list_counted_images,
+    outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.list_counted_images,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   list_webhooks: {
