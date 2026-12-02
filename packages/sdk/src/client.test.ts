@@ -996,7 +996,7 @@ describe("images that are not prepared yet", () => {
 
   it("getImage throws a queued error that says when to expect the image, and never retries it", async () => {
     const { instance, calls } = client([queued()]);
-    const error = await instance.getImage(car).catch((caught: unknown) => caught as CarImageError);
+    const error = await instance.getImage(car).then((): never => { throw new Error("expected the call to throw"); }, (caught: unknown) => caught as CarImageError);
     expect(error).toBeInstanceOf(CarImageError);
     expect(error.isImageQueued).toBe(true);
     expect(error.isRetryable).toBe(false);
@@ -1031,12 +1031,12 @@ describe("images that are not prepared yet", () => {
   });
 
   it("waitForImage gives up after timeoutMs with the last estimate, and passes every other error straight through", async () => {
-    const timedOut = await client([queued()]).instance.waitForImage(car, { timeoutMs: 0 }).catch((caught: unknown) => caught as CarImageError);
+    const timedOut = await client([queued()]).instance.waitForImage(car, { timeoutMs: 0 }).then((): never => { throw new Error("expected the call to throw"); }, (caught: unknown) => caught as CarImageError);
     expect(timedOut.status).toBe(408);
     expect(timedOut.detail).toContain("2026-12-02T12:08:00Z");
     expect(timedOut.problem?.eta).toEqual(eta);
     const missing = await client([problem(404, "Vehicle not found", "No such vehicle.", { code: "vehicle_not_found" })]).instance
-      .waitForImage(car).catch((caught: unknown) => caught as CarImageError);
+      .waitForImage(car).then((): never => { throw new Error("expected the call to throw"); }, (caught: unknown) => caught as CarImageError);
     expect(missing.status).toBe(404);
   });
 });
