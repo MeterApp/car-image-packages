@@ -988,7 +988,7 @@ describe("campaign tracking", () => {
 // The image queue (/docs/images#queue): an image that is not prepared yet is queued, not made while the call waits.
 describe("images that are not prepared yet", () => {
   const eta = { typical_seconds: 480, slow_seconds: 1200, estimated_ready_at: "2026-12-02T12:08:00Z" };
-  const notify = { webhook_event: "image.ready", webhooks_url: "https://carimage.dev/dashboard/webhooks", email: { requested: false, parameter: "notify=email" }, docs_url: "https://carimage.dev/docs/images#queue" };
+  const notify = { webhook_event: "image.ready", webhooks_url: "https://api.example.test/dashboard/webhooks", email: { requested: false, parameter: "notify=email" }, docs_url: "https://api.example.test/docs/images#queue" };
   const queued = () => problem(409, "Image is being prepared", "This view of the vehicle has not been prepared yet.",
     { code: "image_queued", retryable: true, retry_after_seconds: 480, queued_at: "2026-12-02T12:00:00Z", eta, notify }, { "Retry-After": "480" });
   const image = () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Image-Source": "cache" } });
