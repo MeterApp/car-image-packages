@@ -5,6 +5,7 @@ TypeScript SDK for the **Car Image API** by Meter — studio-quality, transparen
 - Zero runtime dependencies. Works in Node 20+, Vercel/Cloudflare edge runtimes, Deno, Bun and browsers.
 - Typed parameters and responses for every endpoint.
 - `CarImageError` carries `status`, `title`, `detail`, `requestId` and the raw RFC 9457 problem.
+- An image that is not prepared yet is queued, not awaited: `error.isImageQueued`, `error.queued.eta`, `client.waitForImage()` and `notify: "email"`.
 - Automatic retries with full jitter on `429`/`503` (honoring `Retry-After`; a wait longer than `maxRetryDelayMs` is not retried, it throws with `retryAfterSeconds`); never retries `402`.
 - Signed-URL and 3D-model creation carry an `Idempotency-Key`, so a retried `POST` replays instead of billing twice.
 - Shared MCP tool definitions (`@meterapp/car-image-sdk/mcp`) used by both the stdio and the remote MCP servers.
@@ -18,7 +19,7 @@ For vehicle images in chat, resolve the vehicle and call `get_car_image` with it
 
 ## Pricing in one line
 
-Plans meter **vehicle images**: one vehicle (make, model, year) in one color from one angle, counted once per UTC month and delivered as often as you like, at any size and in any format (bytes, signed URLs, their renewals and every load included). An angle the catalog has not prepared yet counts the same: we prepare it so it can be shown in any color, which takes a little time the first time. **Free**: no card, 30 vehicle images per account, not per month (plus 30 more as a one-time courtesy once they run out), 100 credits once at signup, evaluation and personal projects. **Pro**: 2,500 vehicle images a month, 1,000 credits a month, commercial license while subscribed. **Business**: 10,000 vehicle images a month, 4,000 credits a month, 600 requests a minute per key, 25 keys. **Enterprise**: custom. There is no overage: past an allowance, new images answer `402` (`plan_image_limit`, nothing charged) until the 1st (UTC), or on Free for good (`resets_at: null`), while images already received keep serving. Images cost no credits; credits are no longer sold and pay only for 3D models (**100 credits** once per vehicle and color), make logos (1 credit each) and quality upgrades (20 credits). A one-time [Image Pack](https://carimage.dev/docs/packs?ref=npm-sdk) buys a set of images to keep and self-host for good. VIN decoding, catalog lookups, availability checks, polling and downloads are free. `client.account()` returns the plan in force as `data.plan` (with `meter`) and this month's counts in `data.limits_usage`.
+Plans meter **vehicle images**: one vehicle (make, model, year) in one color from one angle, counted once per UTC month and delivered as often as you like, at any size and in any format (bytes, signed URLs, their renewals and every load included). An angle the catalog has not prepared yet counts the same once it is delivered: its first request puts it in the queue and answers `409 image_queued` with an estimate (typically about 8 minutes, longer for a vehicle's first images), and nothing is counted until then. See [Images being prepared](#images-being-prepared). **Free**: no card, 30 vehicle images per account, not per month (plus 30 more as a one-time courtesy once they run out), 100 credits once at signup, evaluation and personal projects. **Pro**: 2,500 vehicle images a month, 1,000 credits a month, commercial license while subscribed. **Business**: 10,000 vehicle images a month, 4,000 credits a month, 600 requests a minute per key, 25 keys. **Enterprise**: custom. There is no overage: past an allowance, new images answer `402` (`plan_image_limit`, nothing charged) until the 1st (UTC), or on Free for good (`resets_at: null`), while images already received keep serving. Images cost no credits; credits are no longer sold and pay only for 3D models (**100 credits** once per vehicle and color), make logos (1 credit each) and quality upgrades (20 credits). A one-time [Image Pack](https://carimage.dev/docs/packs?ref=npm-sdk) buys a set of images to keep and self-host for good. VIN decoding, catalog lookups, availability checks, polling and downloads are free. `client.account()` returns the plan in force as `data.plan` (with `meter`) and this month's counts in `data.limits_usage`.
 
 **Prices** are not written into this package: read them at <https://carimage.dev/pricing?ref=npm-sdk> or from `GET /api/v1/pricing` (public, no key). `client.pricing()` returns that document as is. `client.priceList()` reads it once per client into plan prices and the Image Pack rate card (US cents), and `client.planPrice("pro", "year")` and `client.packPrice(2500, "enhanced", { unit: "image" })` price from it. When the document cannot be read (offline, a non-2xx answer, a malformed body) they answer the snapshot this SDK version shipped with, marked `source: "bundled"` (`bundledPriceList()`, dated `BUNDLED_PRICES_UPDATED_AT`), and the next call tries again; `PLAN_ALLOWANCES` prices, `PACK_PRICES` and the sync `packPriceCents()` are that snapshot and are deprecated for pricing.
 
@@ -129,7 +130,7 @@ if (data.vehicle) await client.getImage({ vehicle: data.vehicle.id });
 
 ### Show an image at once, render the rest in the background
 
-`isImageReady(params)` asks, free and without the key, whether an image is already rendered: true when it is, false on `404 not_cached`; anything else, such as an unknown vehicle id, throws a `CarImageError`. A ready image loads at once through a signed URL; a missing one renders on its first load. Coverage is partial, so a `false` means "not yet":
+`isImageReady(params)` asks, free and without the key, whether an image is already rendered: true when it is, false on `404 not_cached`; anything else, such as an unknown vehicle id, throws a `CarImageError`. A ready image loads at once through a signed URL; a missing one is queued when its URL is made (see [Images being prepared](#images-being-prepared)). Coverage is partial, so a `false` means "not yet":
 
 ```ts
 const { data } = await client.decodeVin(vin);                          // free
@@ -337,6 +338,43 @@ await client.fetch("/api/v1/account");                  // authenticated raw fet
 
 `createImageUrls(images, options)` takes 1–50 images and `{ ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market, campaign, pieces }`. With `renew: true` a URL keeps serving past its TTL, renewing in each opened window of `ttlSeconds` (no extra count on a plan; one more credit per window on the legacy credit meter), until `renewDays` (1–365, default 365) — for email, CMS pages and documents that outlive a TTL. `resolve()` returns a `confidence` of `"high"`, `"medium"` or `"low"`; ask the human before making an image on `low`.
 
+## Images being prepared
+
+A vehicle view is prepared once and then served from storage in every color and size. A request for one that is not prepared yet does not wait for it: the API puts it in the queue and answers `409 image_queued` at once, with an estimate. Nothing is counted or charged until the image is delivered.
+
+```ts
+try {
+  const image = await client.getImage({ vehicle: id, view: "side" });
+} catch (error) {
+  if (error instanceof CarImageError && error.isImageQueued) {
+    error.queued.eta.estimated_ready_at; // "2026-12-02T12:08:00Z", an estimate, never a promise
+    error.queued.eta.typical_seconds;    // 480: typically about 8 minutes, longer for a vehicle's first images
+    error.queued.retryAfterSeconds;      // ask again after this; asking earlier is free
+  }
+}
+
+// Or let the SDK ask again until it is ready (default: up to 45 minutes).
+const image = await client.waitForImage({ vehicle: id, view: "side" }, {
+  onQueued: (queued) => console.log(`ready around ${queued.eta.estimated_ready_at}`),
+});
+
+// Or be told: every webhook endpoint of the account gets image.ready, and
+// notify: "email" emails the account's address once when what you queued is ready.
+await client.getImage({ vehicle: id, view: "side" }, { notify: "email" }).catch(() => {});
+```
+
+Signed URLs are made either way. `createImageUrls` queues the images that are not prepared and lists them under `queue.images` (each with its `index` in the request and its `eta`); such a URL answers `409 image_queued` until its image is prepared and serves it from then on, so you can store the URL now and start using it at `estimated_ready_at`.
+
+```ts
+const { data, queue } = await client.createImageUrls(images, { notify: "email" });
+for (const queued of queue?.images ?? []) {
+  data[queued.index].url;            // valid now, serves the image once prepared
+  queued.eta.estimated_ready_at;     // when to expect that
+}
+```
+
+For a large list, check first: `getImageAvailability` and `checkVehicles({ views: true })` say, free, which views are prepared, so a job can take those now and queue the rest.
+
 ## Error handling
 
 All failures throw `CarImageError`:
@@ -348,12 +386,15 @@ try {
   await client.getImage({ make: "Porsche", model: "911", year: 2024 });
 } catch (error) {
   if (error instanceof CarImageError) {
-    error.status;           // 400 | 401 | 402 | 404 | 409 | 422 | 429 | 502 | 503 | 408 (wait3dModel timeout) | 0 (network)
+    error.status;           // 400 | 401 | 402 | 404 | 409 | 422 | 429 | 502 | 503 | 408 (wait3dModel or waitForImage timeout) | 0 (network)
     error.title;            // "Plan limit reached"
     error.detail;           // "The Free plan includes 30 free vehicle images per account plus a one-time courtesy of 30 … Nothing was charged."
     error.requestId;        // "0d1e…" — quote this when contacting support
     error.problem;          // the raw application/problem+json body (a 402 carries code "plan_image_limit" with plan, used, included, requested, resets_at, pack_url and checkout_url; "subscription_required_for_credits" with balance and required_credits when a 3D model, logo or upgrade needs more credits than the account holds; "plan_vehicle_limit" on the legacy credit meter; a vehicle 404 includes suggestions: real catalog vehicles with ids to retry with, see /docs/vehicles#missing; a 400 for a query name the endpoint does not read includes parameter and allowed)
     error.retryAfterSeconds; // set on 429, on a 409 (Idempotency-Key conflict, or a 3D file requested before the model is ready) and on a 503
+    if (error.isImageQueued) {
+      // Not a failure: the image is in the queue and nothing was counted. error.queued.eta.estimated_ready_at says when to expect it.
+    }
     if (error.isInsufficientCredits) {
       // Any 402: nothing was charged. Show the human error.problem.checkout_url (a higher plan) or
       // error.problem.pack_url (Image Packs); never buy automatically. Images already received keep serving.

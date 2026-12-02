@@ -6,7 +6,7 @@
  * options on the client are camelCase.
  */
 
-import type { VehicleSuggestion } from "./errors.js";
+import type { QueueEta, QueueNotify, VehicleSuggestion } from "./errors.js";
 
 export const DEFAULT_BASE_URL = "https://carimage.dev";
 
@@ -576,8 +576,35 @@ export interface ImageUrlResponse {
     /** Which appearance the URL serves; absent on servers that predate it. */
     appearance?: Appearance;
   };
+  /** Present when the image is not prepared yet: creating the URL queued it ({@link ImageQueue}). */
+  queue?: ImageQueue;
   billing: BillingSummary;
   request_id: string;
+}
+
+/**
+ * What a signed-URL answer says about images that are not prepared yet
+ * (`/docs/images#queue`): creating the URL queued them. Each listed URL
+ * answers 409 `image_queued` until its image is prepared and serves it after;
+ * images not listed are ready now.
+ */
+export interface ImageQueue {
+  images: Array<{
+    /** The image's place in the request (0 for a single image). */
+    index: number;
+    queued_at: string;
+    eta: QueueEta;
+  }>;
+  notify: QueueNotify;
+}
+
+/** `notify: "email"`: email the address on the account once when what the request queued is ready. Opt-in per request. */
+export type QueueNotifyOption = "email";
+
+/** Options of the calls that may queue an image. */
+export interface ImageQueueOptions {
+  /** `"email"`: if the image has to be queued, email the address on the account once when it is ready. */
+  notify?: QueueNotifyOption;
 }
 
 export interface DeliveryUrl {
@@ -607,7 +634,7 @@ export interface DeliveryUrl {
  * are the default for every image that names none of its own; `pieces` is
  * per URL (each URL that takes the default declares that many).
  */
-export interface CreateImageUrlsOptions extends CampaignTags {
+export interface CreateImageUrlsOptions extends CampaignTags, ImageQueueOptions {
   /** The market of sale for every image that names none of its own ({@link Market}). */
   market?: Market;
   /** 60–604800 seconds; server default 3600. */
@@ -643,6 +670,8 @@ export interface RenewalSummary {
 
 export interface CreateImageUrlsResponse {
   data: DeliveryUrl[];
+  /** Present when some of the images are not prepared yet: creating the URLs queued them ({@link ImageQueue}). */
+  queue?: ImageQueue;
   billing: BillingSummary & { charged_on: "creation"; credits_per_url?: number; renewal?: RenewalSummary | null };
   /** The campaign label every URL of the mint shares, when they share one (also `X-Campaign`). Each URL's own label is on its item. */
   campaign?: string;

@@ -1,5 +1,5 @@
 import type { AgentLimitResponse, AgentPurchaseResponse, CheckoutLinkInput, BillingLinkResponse, CheckoutStatusResponse, HelpResponse, PricingResponse, PurchasePlanInput } from "./support.js";
-import { CarImageError } from "./errors.js";
+import { CarImageError, isCarImageError, type QueuedImage } from "./errors.js";
 import { bundledPriceList, packPriceCentsFrom, planPriceCentsFrom, priceListFromPricing, type PriceInterval, type PriceList, type PriceListPlan, type QuotedPrice } from "./pricing.js";
 import type {
   CreatedPackBatchResponse, PackBatchInput, PackBatchItemInput, PackBatchResponse, PackExportInput, PackExportResponse, PackImageOptions,
@@ -54,9 +54,11 @@ import {
   type ImageParams,
   type TaggedImageParams,
   type MakeLogoParams,
+  type ImageQueueOptions,
   type ImageResult,
   type ImageSource,
   type ImageUrlResponse,
+  type QueueNotifyOption,
   type ListRequestsParams,
   type Model3d,
   type Model3dFileKind,
@@ -233,12 +235,29 @@ function campaignHeader(headers: Headers): string | null {
 }
 
 /** Query string for GET /api/v1/images/car: the image's parameters, then its campaign tracking labels. */
-function taggedImageSearch(params: TaggedImageParams): URLSearchParams {
+function taggedImageSearch(params: TaggedImageParams, notify?: QueueNotifyOption): URLSearchParams {
   const search = imageSearchParams(params);
   const tags = campaignTags(params);
   if (tags.campaign !== undefined) search.set("campaign", tags.campaign);
   if (tags.pieces !== undefined) search.set("pieces", String(tags.pieces));
+  if (notify !== undefined) search.set("notify", queueNotify(notify));
   return search;
+}
+
+/** `notify` as the server reads it: only `"email"`. */
+function queueNotify(notify: unknown): QueueNotifyOption {
+  if (notify !== "email") throw new TypeError('notify must be "email"');
+  return notify;
+}
+
+/** How `waitForImage` waits. */
+export interface WaitForImageOptions extends RequestOptions, ImageQueueOptions {
+  /** Give up after this long; default 45 minutes. A queued image is typically ready in about 8 minutes, a vehicle's first images later. */
+  timeoutMs?: number;
+  /** The longest pause between two asks; default 2 minutes. The server's `Retry-After` is used when it is shorter. */
+  maxIntervalMs?: number;
+  /** Called each time the image is still in the queue, with the estimate. */
+  onQueued?: (queued: QueuedImage) => void;
 }
 
 /** A `getCampaignUsage` bound: a Date as an ISO timestamp, a string as given. */
@@ -404,10 +423,17 @@ export class CarImageClient {
    * credits (`usage`); legacy credit-meter accounts pay 1 credit
    * (`creditsRemaining`). `campaign` and `pieces` tag the request for
    * campaign tracking ({@link CampaignTags}) and never change the image.
+   *
+   * An image that is not prepared yet is not made while the call waits: the
+   * call throws a CarImageError with `isImageQueued` (409 `image_queued`),
+   * nothing is counted, and `error.queued` says when to expect it. Ask again
+   * after `error.queued.retryAfterSeconds`, use {@link waitForImage}, listen
+   * for the `image.ready` webhook, or pass `notify: "email"` to be emailed.
    */
-  async getImage(params: TaggedImageParams, options: RequestOptions = {}): Promise<ImageResult> {
-    const response = await this.send(`/api/v1/images/car?${taggedImageSearch(params)}`, {
-      ...options,
+  async getImage(params: TaggedImageParams, options: RequestOptions & ImageQueueOptions = {}): Promise<ImageResult> {
+    const { notify, ...request } = options;
+    const response = await this.send(`/api/v1/images/car?${taggedImageSearch(params, notify)}`, {
+      ...request,
       accept: "image/png, image/webp, image/jpeg, image/*;q=0.9, application/problem+json;q=0.8",
     });
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -428,6 +454,41 @@ export class CarImageClient {
       campaign: campaignHeader(response.headers),
       pieces: intHeader(response.headers, "x-pieces"),
     };
+  }
+
+  /**
+   * {@link getImage}, waiting for an image that has to be prepared first: on
+   * 409 `image_queued` it pauses for the server's `Retry-After` (at most
+   * `maxIntervalMs`) and asks again, until the image is delivered or
+   * `timeoutMs` passes (then a CarImageError with status 408 and the last
+   * estimate in `problem.eta`). Asking while queued is free. For many images,
+   * check `getImageAvailability` first or use the `image.ready` webhook
+   * rather than holding a call open for each.
+   */
+  async waitForImage(params: TaggedImageParams, options: WaitForImageOptions = {}): Promise<ImageResult> {
+    const { timeoutMs = 45 * 60_000, maxIntervalMs = 120_000, onQueued, ...request } = options;
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (request.signal?.aborted) throw request.signal.reason ?? new Error("waitForImage aborted");
+      try {
+        return await this.getImage(params, request);
+      } catch (error) {
+        const queued = isCarImageError(error) ? error.queued : null;
+        if (!queued) throw error;
+        onQueued?.(queued);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new CarImageError({
+            status: 408,
+            title: "Timed out waiting for the image",
+            detail: `The image is still being prepared after ${Math.round(timeoutMs / 60_000)} minutes; it is expected around ${queued.eta.estimated_ready_at} (an estimate). Ask again later, or use the image.ready webhook.`,
+            requestId: (error as CarImageError).requestId,
+            problem: (error as CarImageError).problem,
+          });
+        }
+        await this.sleepUnlessAborted(Math.min(Math.max(1_000, queued.retryAfterSeconds * 1_000), Math.max(1_000, maxIntervalMs), remaining), request.signal);
+      }
+    }
   }
 
   /** GET /api/v1/images/logo — 1 credit. Third-party trademarks; no license granted. */
@@ -454,9 +515,10 @@ export class CarImageClient {
   }
 
   /** GET /api/v1/images/car with `Accept: application/json` — a signed URL; counts the vehicle image like `getImage` (1 credit on the legacy credit meter). */
-  async getImageUrl(params: TaggedImageParams, options: RequestOptions = {}): Promise<ImageUrlResponse> {
-    const response = await this.send(`/api/v1/images/car?${taggedImageSearch(params)}`, {
-      ...options,
+  async getImageUrl(params: TaggedImageParams, options: RequestOptions & ImageQueueOptions = {}): Promise<ImageUrlResponse> {
+    const { notify, ...request } = options;
+    const response = await this.send(`/api/v1/images/car?${taggedImageSearch(params, notify)}`, {
+      ...request,
       accept: "application/json",
     });
     return this.json<ImageUrlResponse>(response);
@@ -485,7 +547,7 @@ export class CarImageClient {
    * through a signed URL or a key), false on 404 `not_cached`; any other
    * answer (an unknown vehicle id, an invalid parameter) throws a
    * CarImageError. A ready image then loads at once through `createImageUrls`
-   * or `getImage`; a missing one is prepared by them. To check many images,
+   * or `getImage`; a missing one is queued by them (409 `image_queued`). To check many images,
    * and what they would count against the month, use {@link checkAvailability}.
    */
   async isImageReady(params: ImageParams, options: RequestOptions = {}): Promise<boolean> {
@@ -521,6 +583,11 @@ export class CarImageClient {
    * own; in `options` they are the default for every image that names none.
    * Each `data[]` item echoes its labels, and the top-level `pieces` is the
    * sum over the URLs. They never change an image or the charge.
+   *
+   * An image that is not prepared yet is queued when its URL is made: the
+   * answer lists it under `queue.images` with its `eta`, and the URL answers
+   * 409 `image_queued` until the image is prepared, then serves it. Pass
+   * `notify: "email"` to be emailed when those images are ready.
    */
   async createImageUrls(
     images: TaggedImageParams | TaggedImageParams[],
@@ -530,7 +597,7 @@ export class CarImageClient {
     if (list.length < 1 || list.length > 50) {
       throw new RangeError(`createImageUrls accepts 1 to 50 images (received ${list.length})`);
     }
-    const { ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market, campaign, pieces, ...request } = options;
+    const { ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market, campaign, pieces, notify, ...request } = options;
     const body: Record<string, unknown> = {
       images: list.map((image) => ({ ...imageRequestBody(image), ...campaignTags(image) })),
       ...campaignTags({ campaign, pieces } satisfies CampaignTags),
@@ -540,6 +607,7 @@ export class CarImageClient {
     if (maxUses !== undefined) body.max_uses = maxUses;
     if (renew !== undefined) body.renew = renew;
     if (renewDays !== undefined) body.renew_days = renewDays;
+    if (notify !== undefined) body.notify = queueNotify(notify);
     // Every call carries an Idempotency-Key, so a retry after a dropped
     // connection replays the answer instead of buying a second batch.
     const key = idempotencyKey ?? generateIdempotencyKey();

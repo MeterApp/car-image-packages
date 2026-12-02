@@ -28,6 +28,14 @@ export function formatWait(seconds: number): string {
   return m === 0 ? `${h}h` : m === 60 ? `${h + 1}h` : `${h}h ${m}m`;
 }
 
+/** What to do about an image that is still being prepared. */
+export function queuedHint(queued: { retryAfterSeconds: number; notify: { email?: { requested: boolean } } | null }): string {
+  const email = queued.notify?.email?.requested
+    ? "The address on the account is emailed when it is ready."
+    : "Add --notify-email to be emailed when it is ready.";
+  return `Run the same command again in ${formatWait(queued.retryAfterSeconds)}, or add --wait to wait here. ${email} Webhook endpoints get image.ready.`;
+}
+
 /** Actionable next step for an API status code. */
 export function fixHintFor(status: number | null | undefined, retryAfterSeconds?: number | null): string | undefined {
   switch (status) {
@@ -69,6 +77,17 @@ export function describeError(error: unknown, hintFor: FixHint = fixHintFor): Re
   }
   if (isCarImageError(error)) {
     const typed: CarImageError = error;
+    // An image in the queue is an answer, not a fault: say when to expect it and what to run.
+    const queued = typed.queued;
+    if (queued) {
+      return {
+        message: `Not ready yet: the image is in the queue, expected in about ${formatWait(queued.eta.typical_seconds)} (around ${queued.eta.estimated_ready_at}, an estimate). Nothing was counted or charged.`,
+        hint: queuedHint(queued),
+        requestId: typed.requestId,
+        exitCode: 1,
+        status: typed.status,
+      };
+    }
     return {
       message: `${typed.title}: ${typed.detail}`,
       hint: hintFor(typed.status, typed.retryAfterSeconds),

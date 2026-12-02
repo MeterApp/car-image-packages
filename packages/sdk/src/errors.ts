@@ -13,6 +13,39 @@ export interface VehicleSuggestion {
   image_path: string | null;
 }
 
+/**
+ * When a queued image is expected (`/docs/images#queue`), measured on the
+ * queue itself. An estimate, never a promise.
+ */
+export interface QueueEta {
+  /** Seconds from now within which half of queued images are ready. */
+  typical_seconds: number;
+  /** Seconds from now within which nine in ten are ready. */
+  slow_seconds: number;
+  estimated_ready_at: string;
+}
+
+/** How to be told a queued image is ready instead of asking again. */
+export interface QueueNotify {
+  /** Sent to the account's webhook endpoints when the image is prepared. */
+  webhook_event: "image.ready";
+  /** Where the account adds a webhook endpoint. */
+  webhooks_url: string;
+  /** The opt-in email: whether this request asked for it (`notify: "email"`). Absent on servers that predate it. */
+  email?: { requested: boolean; parameter: string };
+  docs_url: string;
+}
+
+/** What a 409 `image_queued` says, read off the error ({@link CarImageError.queued}). */
+export interface QueuedImage {
+  eta: QueueEta;
+  /** When the image was put in the queue. */
+  queuedAt: string | null;
+  /** How long to wait before asking again: the server's `Retry-After`. */
+  retryAfterSeconds: number;
+  notify: QueueNotify | null;
+}
+
 /** RFC 9457 problem details as sent by the API (`application/problem+json`). */
 export interface ProblemDetails {
   type?: string;
@@ -60,6 +93,12 @@ export interface ProblemDetails {
   catalog?: string;
   /** Vehicle 404s: up to five real catalog vehicles closest to the request, most useful first. */
   suggestions?: VehicleSuggestion[];
+  /** 409 `image_queued`: when the image is expected, when it was queued and how to be told. */
+  eta?: QueueEta;
+  queued_at?: string;
+  notify?: QueueNotify;
+  /** Seconds to wait before retrying, where a refusal names them (also `Retry-After`). */
+  retry_after_seconds?: number;
   [key: string]: unknown;
 }
 
@@ -157,6 +196,31 @@ export class CarImageError extends Error {
   /** 402 for a plan allowance: `plan_image_limit` or `plan_vehicle_limit`. */
   get isPlanLimit(): boolean {
     return this.status === 402 && typeof this.problem?.code === "string" && this.problem.code.startsWith("plan_");
+  }
+
+  /**
+   * 409 `image_queued`: not a failure. The image is not prepared yet and is in
+   * the queue; nothing was counted or charged. Read {@link queued} for when to
+   * expect it, ask again after `retryAfterSeconds`, or use
+   * `client.waitForImage`. Never retried automatically.
+   */
+  get isImageQueued(): boolean {
+    return this.status === 409 && this.problem?.code === "image_queued";
+  }
+
+  /** The queue's answer for a 409 `image_queued`, else null. */
+  get queued(): QueuedImage | null {
+    if (!this.isImageQueued) return null;
+    const eta = this.problem?.eta;
+    const fallback = this.retryAfterSeconds ?? (typeof this.problem?.retry_after_seconds === "number" ? this.problem.retry_after_seconds : 300);
+    return {
+      eta: eta && typeof eta.typical_seconds === "number"
+        ? eta
+        : { typical_seconds: fallback, slow_seconds: fallback, estimated_ready_at: new Date(Date.now() + fallback * 1_000).toISOString() },
+      queuedAt: typeof this.problem?.queued_at === "string" ? this.problem.queued_at : null,
+      retryAfterSeconds: fallback,
+      notify: this.problem?.notify ?? null,
+    };
   }
 
   /** 429: honor `retryAfterSeconds`. */

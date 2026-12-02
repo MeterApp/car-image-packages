@@ -319,3 +319,23 @@ describe("car-image logo", () => {
     expect(seen).toHaveLength(0);
   });
 });
+
+describe("queueLines", () => {
+  const eta = (seconds: number) => ({ typical_seconds: seconds, slow_seconds: seconds * 2, estimated_ready_at: "2026-12-02T12:16:00Z" });
+  const notify = (requested: boolean) => ({ webhook_event: "image.ready" as const, webhooks_url: "w", email: { requested, parameter: "notify=email" }, docs_url: "d" });
+
+  it("says nothing when every image is ready", async () => {
+    const { queueLines } = await import("./images.js");
+    expect(queueLines(undefined, 3)).toEqual([]);
+  });
+
+  it("says how many images are queued, when to expect the last, and how to be told", async () => {
+    const { queueLines } = await import("./images.js");
+    const lines = queueLines({ images: [{ index: 0, queued_at: "", eta: eta(480) }, { index: 2, queued_at: "", eta: eta(960) }], notify: notify(false) }, 3);
+    expect(lines[0]).toBe("2 of 3 images are not ready yet and in the queue: expected in about 16m (around 2026-12-02T12:16:00Z, an estimate). Their URLs work from then on.");
+    expect(lines[1]).toBe("Queued: #1, #3 (by position in the request).");
+    expect(lines[2]).toContain("--notify-email");
+    expect(queueLines({ images: [{ index: 0, queued_at: "", eta: eta(480) }], notify: notify(true) }, 1))
+      .toEqual(["The image is not ready yet and in the queue: expected in about 8m (around 2026-12-02T12:16:00Z, an estimate). The URL works from then on.", "The address on the account is emailed when it is ready."]);
+  });
+});

@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type MakeLogoParams, type Size, type TaggedImageParams, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
+import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type ImageQueue, type MakeLogoParams, type Size, type TaggedImageParams, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
 import { MAKE_LOGO_NOTICE } from "@meterapp/car-image-sdk/mcp";
 import { flagBoolean, flagChoice, flagInteger, flagString, requireString, type FlagValue } from "../args.js";
 import type { CommandContext, CommandDefinition } from "../context.js";
-import { CliError } from "../errors.js";
+import { CliError, formatWait } from "../errors.js";
 import { ok, printJson } from "../output.js";
 
 const SIZE_NAMES = Object.keys(SIZES) as Size[];
@@ -176,7 +176,9 @@ export const getCommand: CommandDefinition = {
   name: "get",
   summary: "Download one image (one vehicle image of the month on a plan) or print a signed URL with --url",
   usage:
-    "car-image get (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view front-3-4] [--color silver|<hex>]\n               [--size thumb|small|medium|large | --width <px> [--height <px>] [--fit contain|cover|inside]] [--aspect-ratio 16:9] [--resolution hd]\n               [--background transparent|white|black|<hex>] [--framing consistent|tight|balanced | --trim [--padding <0-50>]] [--shadow] [--format png|webp|jpg|auto]\n               [--market <country code>] [--campaign <label>] [--pieces <count>] [--out <file> | --out -] [--url] [--json]\n" +
+    "car-image get (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view front-3-4] [--color silver|<hex>]\n               [--size thumb|small|medium|large | --width <px> [--height <px>] [--fit contain|cover|inside]] [--aspect-ratio 16:9] [--resolution hd]\n               [--background transparent|white|black|<hex>] [--framing consistent|tight|balanced | --trim [--padding <0-50>]] [--shadow] [--format png|webp|jpg|auto]\n               [--market <country code>] [--campaign <label>] [--pieces <count>] [--out <file> | --out -] [--url] [--wait] [--notify-email] [--json]\n" +
+    "  An image that is not prepared yet is put in the queue (typically about 8 minutes, longer for a vehicle's first images) and nothing is counted:\n" +
+    "  the command says when to expect it. --wait waits here until it is ready; --notify-email emails the account's address when it is\n" +
     `  --view takes one of the nine angles: ${VIEWS.join(", ")} (left, right, front-left and the other corners work too)\n` +
     "  --color takes one of the 15 presets, a CSS color name (navy) or any paint as hex (#1a2b3c, 1a2b3c, #abc); --background takes the same names and hex\n" +
     "  --width and --height are delivered up to the stored image's own size (1024 px square for older renders, up to 2560 px for new ones; a box keeps its shape); --vehicle takes a stable id from search, resolve or vin\n" +
@@ -194,7 +196,7 @@ export const getCommand: CommandDefinition = {
 async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<number> {
   const { io, clientContext } = ctx;
   if (isLogo) {
-    for (const flag of ["vehicle", "model", "year", "view", "color", "framing", "shadow", "market", "url", "batch", "prompt", "campaign", "pieces"]) {
+    for (const flag of ["vehicle", "model", "year", "view", "color", "framing", "shadow", "market", "url", "batch", "prompt", "campaign", "pieces", "wait", "notify-email"]) {
       if (ctx.args.flags[flag] !== undefined) throw new CliError(`--${flag} is not supported for make logos`, 2);
     }
   }
@@ -202,23 +204,41 @@ async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<num
     ? { make: requireString(ctx.args.flags, "make"), ...imageTransformFromFlags(ctx.args.flags) }
     : { ...imageParamsFromFlags(ctx.args.flags), ...campaignFromFlags(ctx.args.flags) };
   if (!clientContext.apiKey) throw new CliError("Not signed in.", 1, "Run `car-image login` or set CAR_IMAGE_API_KEY.");
+  // Opt-in: be emailed if the image has to be queued. Not for logos.
+  const notify = !isLogo && flagBoolean(ctx.args.flags, "notify-email") ? "email" as const : undefined;
+  if (flagBoolean(ctx.args.flags, "wait") && flagBoolean(ctx.args.flags, "url")) throw new CliError("--wait is not for --url: the URL is returned at once and works when its image is ready.", 2);
 
   if (flagBoolean(ctx.args.flags, "url")) {
-    const result = await clientContext.client.getImageUrl(params as TaggedImageParams);
+    const result = await clientContext.client.getImageUrl(params as TaggedImageParams, { notify });
     if (io.json) {
       printJson(io, result);
     } else {
       io.stdout(`${result.data.url}\n`);
       if (!io.quiet) {
         io.stderr(`Expires ${result.data.expires_at} · ${billingClause(result.billing)} · request ${result.request_id}\n`);
+        for (const line of queueLines(result.queue, 1)) io.stderr(`${line}\n`);
       }
     }
     return 0;
   }
 
+  const wait = !isLogo && flagBoolean(ctx.args.flags, "wait");
   const image = isLogo
     ? await clientContext.client.getMakeLogo(params as MakeLogoParams)
-    : await clientContext.client.getImage(params as TaggedImageParams);
+    : wait
+      ? await clientContext.client.waitForImage(params as TaggedImageParams, {
+          notify,
+          // One line the first time, then quiet: the wait can be long.
+          onQueued: (() => {
+            let said = false;
+            return (queued) => {
+              if (said || io.quiet) return;
+              said = true;
+              io.stderr(`In the queue: expected in about ${formatWait(queued.eta.typical_seconds)} (around ${queued.eta.estimated_ready_at}, an estimate). Waiting; Ctrl-C to stop, the image is still prepared.\n`);
+            };
+          })(),
+        })
+      : await clientContext.client.getImage(params as TaggedImageParams, { notify });
   const format = formatFromContentType(image.contentType);
   const logoName = `${(params.make ?? "make").normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "make"}-logo.${format}`;
   const out = flagString(ctx.args.flags, "out") ?? (isLogo ? logoName : suggestedFileName({ ...params as ImageParams, format }));
@@ -354,7 +374,8 @@ export const urlCommand: CommandDefinition = {
     const market = batchPath ? flagMarket(ctx.args.flags) : undefined;
     // --campaign/--pieces: the batch's default labels (for one image, that image's own).
     const { campaign, pieces } = campaignFromFlags(ctx.args.flags);
-    const result = await clientContext.client.createImageUrls(images, { ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market, campaign, pieces });
+    const notify = flagBoolean(ctx.args.flags, "notify-email") ? "email" as const : undefined;
+    const result = await clientContext.client.createImageUrls(images, { ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market, campaign, pieces, notify });
     if (io.json) {
       printJson(io, result);
       return 0;
@@ -365,10 +386,28 @@ export const urlCommand: CommandDefinition = {
       io.stderr(
         `${result.data.length} URL${result.data.length === 1 ? "" : "s"}${first ? `, expire ${first.expires_at}, max uses ${first.max_uses === 0 ? "unlimited" : first.max_uses}` : ""} · ${billingClause(result.billing)}${campaignClause(result)} · request ${result.request_id}\n`
       );
+      for (const line of queueLines(result.queue, result.data.length)) io.stderr(`${line}\n`);
     }
     return 0;
   },
 };
+
+/**
+ * What to say about the images of a signed-URL answer that are still being
+ * prepared: how many, when to expect the last of them, and that the URLs
+ * work from then on.
+ */
+export function queueLines(queue: ImageQueue | undefined, total: number): string[] {
+  const queued = queue?.images ?? [];
+  if (queued.length === 0) return [];
+  const slowest = queued.reduce((a, b) => (b.eta.typical_seconds > a.eta.typical_seconds ? b : a));
+  const which = total === 1 ? "The image is" : queued.length === total ? `All ${total} images are` : `${queued.length} of ${total} images are`;
+  const lines = [`${which} not ready yet and in the queue: expected in about ${formatWait(slowest.eta.typical_seconds)} (around ${slowest.eta.estimated_ready_at}, an estimate). ${total === 1 ? "The URL works" : "Their URLs work"} from then on.`];
+  if (total > 1 && queued.length < total) lines.push(`Queued: ${queued.map((image) => `#${image.index + 1}`).join(", ")} (by position in the request).`);
+  const they = queued.length === 1 ? "it is" : "they are";
+  lines.push(queue?.notify.email?.requested ? `The address on the account is emailed when ${they} ready.` : `Add --notify-email to be emailed when ${they} ready; webhook endpoints get image.ready.`);
+  return lines;
+}
 
 /** ` · campaign "…", 2,500 pieces` when the answer echoes campaign tracking labels. */
 function campaignClause(tags: { campaign?: string; pieces?: number }): string {

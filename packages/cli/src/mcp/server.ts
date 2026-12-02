@@ -368,6 +368,7 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
       market: input.market,
       campaign: input.campaign,
       pieces: input.pieces,
+      notify: input.notify,
     });
     return jsonToolResult({ ...withImageMarkdown(result) }, imageUrlsSummary(result));
   });
