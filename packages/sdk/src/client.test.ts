@@ -953,4 +953,34 @@ describe("campaign tracking", () => {
     expect(calls[1]!.url).toBe("https://api.example.test/api/v1/account/campaigns");
     await expect(instance.getCampaignUsage({ from: new Date("nope") })).rejects.toThrow(RangeError);
   });
+
+  it("listCountedImages reads GET /api/v1/account/vehicle-images a page at a time", async () => {
+    const page = {
+      data: [
+        { kind: "vehicle", vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "front-3-4", color: "red", package: null, market: null, first_counted_at: "2026-12-02T10:00:00.000Z" },
+        { kind: "logo", vehicle_id: null, make: "toyota", model: null, year: null, view: null, color: null, package: null, market: null, first_counted_at: "2026-12-02T11:00:00.000Z" },
+      ],
+      period: { month_start: "2026-12-01T00:00:00.000Z", resets_at: "2027-01-01T00:00:00.000Z" },
+      total: 42,
+      next_cursor: "c2",
+      request_id: "r",
+    };
+    const { instance, calls, fetchImpl } = client([Response.json(page), Response.json({ ...page, next_cursor: null })]);
+    const result = await instance.listCountedImages({ month: "2026-12", limit: 2, cursor: "c1" });
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe("/api/v1/account/vehicle-images");
+    expect(url.searchParams.get("month")).toBe("2026-12");
+    expect(url.searchParams.get("limit")).toBe("2");
+    expect(url.searchParams.get("cursor")).toBe("c1");
+    expect(result.total).toBe(42);
+    expect(result.data[1]?.kind).toBe("logo");
+    expect(result.next_cursor).toBe("c2");
+    await instance.listCountedImages();
+    expect(calls[1]!.url).toBe("https://api.example.test/api/v1/account/vehicle-images");
+    await expect(instance.listCountedImages({ month: "2026-13" })).rejects.toThrow(RangeError);
+    await expect(instance.listCountedImages({ month: "Dec 2026" })).rejects.toThrow(RangeError);
+    await expect(instance.listCountedImages({ limit: 0 })).rejects.toThrow(RangeError);
+    await expect(instance.listCountedImages({ limit: 1001 })).rejects.toThrow(RangeError);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });

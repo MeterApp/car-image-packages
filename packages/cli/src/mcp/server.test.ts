@@ -721,6 +721,33 @@ describe("stdio MCP output schemas", () => {
     expect((account.data as { credits_usd: number }).credits_usd).toBe(25);
   });
 
+  it("lists the month's counted vehicle images through the SDK with a one-line summary", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    const { structured, summary } = await callToolWithSummary(
+      [
+        Response.json({
+          data: [
+            { kind: "vehicle", vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "front-3-4", color: "red", package: null, market: null, first_counted_at: "2026-12-02T10:00:00.000Z" },
+            { kind: "logo", vehicle_id: null, make: "toyota", model: null, year: null, view: null, color: null, package: null, market: null, first_counted_at: "2026-12-02T11:00:00.000Z" },
+          ],
+          period: { month_start: "2026-12-01T00:00:00.000Z", resets_at: "2027-01-01T00:00:00.000Z" },
+          total: 42,
+          next_cursor: "c2",
+          request_id: "req_counted",
+        }),
+      ],
+      "list_counted_images",
+      { month: "2026-12", limit: 2, cursor: "c1" },
+      calls
+    );
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe("/api/v1/account/vehicle-images");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ month: "2026-12", limit: "2", cursor: "c1" });
+    expect(structured.total).toBe(42);
+    expect(summary).toContain("42 vehicle images counted toward the allowance in 2026-12.");
+    expect(summary).toContain("next_cursor");
+  });
+
   it("resolves free text into the parameters block the schema promises", async () => {
     const structured = await callTool(
       [

@@ -7,6 +7,7 @@ import {
   MCP_INSTRUCTIONS_HEAD_LIMIT,
   MCP_TOOLS,
   MCP_TOOLSETS,
+  countedImagesSummary,
   MCP_UNLISTED_TOOLS,
   MCP_DOCUMENTED_EXTRAS,
   MCP_TOOLSET_NAMES,
@@ -40,13 +41,13 @@ import {
 import { IDEMPOTENCY_KEY_PATTERN, IMAGE_QUERY_ALIASES, MAX_CHECK_VIEWS_VEHICLES } from "./types.js";
 
 describe("MCP tool definitions", () => {
-  it("exposes all 41 tools with agent-grade descriptions", () => {
+  it("exposes all 42 tools with agent-grade descriptions", () => {
     expect(Object.keys(MCP_TOOLS).sort()).toEqual(
       [
         "create_car_image_urls",
         "describe_api",
         "get_pricing", "search_help", "create_checkout_link", "get_billing_link",
-        "purchase_plan", "pay_invoice", "checkout_status", "list_members", "list_webhooks",
+        "purchase_plan", "pay_invoice", "checkout_status", "list_members", "list_webhooks", "list_counted_images",
         "get_account",
         "get_car_image",
       "get_make_logo",
@@ -517,6 +518,7 @@ describe("MCP tool definitions", () => {
       "checkout_status",
       "list_members",
       "list_webhooks",
+      "list_counted_images",
     ]);
     // A toolset's instructions never name a tool its server does not have.
     for (const toolset of MCP_TOOLSET_NAMES) {
@@ -926,6 +928,27 @@ describe("membersSummary", () => {
       "Acme: 2 members, 1 team. Invites, removals and role changes are made on the dashboard by a person."
     );
     expect(MCP_TOOLS.list_members.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("countedImagesSummary", () => {
+  it("states the month's count and how to page", () => {
+    const period = { month_start: "2026-12-01T00:00:00.000Z" };
+    expect(countedImagesSummary({ data: [{}, {}], total: 42, period, next_cursor: "c2" })).toBe(
+      "42 vehicle images counted toward the allowance in 2026-12. This page lists 2, oldest first; pass next_cursor as cursor for the next page."
+    );
+    expect(countedImagesSummary({ data: [{}], total: 1, period, next_cursor: null })).toBe("1 vehicle image counted toward the allowance in 2026-12.");
+  });
+
+  it("is a free read-only tool on all, not core, with a validated page", () => {
+    const tool = MCP_TOOLS.list_counted_images;
+    expect(tool.description.startsWith("Free.")).toBe(true);
+    expect(tool.annotations?.readOnlyHint).toBe(true);
+    expect(MCP_TOOLSETS.all).toContain("list_counted_images");
+    expect(MCP_TOOLSETS.core).not.toContain("list_counted_images");
+    expect(tool.inputSchema.parse({ month: "2026-12", limit: "50" })).toEqual({ month: "2026-12", limit: 50 });
+    expect(tool.inputSchema.safeParse({ month: "2026-13" }).success).toBe(false);
+    expect(tool.inputSchema.safeParse({ limit: 1001 }).success).toBe(false);
   });
 });
 

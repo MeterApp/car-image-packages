@@ -21,6 +21,8 @@ import {
   type CampaignUsageParams,
   type CampaignUsageResponse,
   type MembersResponse,
+  type CountedImagesParams,
+  type CountedVehicleImagesResponse,
   type BuildingResponse,
   type PlanCheckoutResponse,
   type PlanInterval,
@@ -1166,6 +1168,28 @@ export class CarImageClient {
   async members(options: RequestOptions = {}): Promise<MembersResponse> {
     const response = await this.send("/api/v1/account/members", options);
     return this.json<MembersResponse>(response);
+  }
+
+  /**
+   * GET /api/v1/account/vehicle-images — the vehicle images the organization
+   * has counted toward its allowance in one UTC month (default: this month),
+   * oldest first, with the month's `total`. Pass `next_cursor` back as
+   * `cursor` for the next page. Needs `account:read`; free.
+   */
+  async listCountedImages(params: CountedImagesParams = {}, options: RequestOptions = {}): Promise<CountedVehicleImagesResponse> {
+    const search = new URLSearchParams();
+    if (params.month !== undefined && params.month !== "") {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) throw new RangeError("month must be YYYY-MM");
+      search.set("month", params.month);
+    }
+    if (params.limit !== undefined) {
+      if (!Number.isInteger(params.limit) || params.limit < 1 || params.limit > 1000) throw new RangeError("limit must be an integer from 1 to 1000");
+      search.set("limit", String(params.limit));
+    }
+    if (params.cursor !== undefined && params.cursor !== "") search.set("cursor", params.cursor);
+    const query = search.size ? `?${search}` : "";
+    const response = await this.send(`/api/v1/account/vehicle-images${query}`, options);
+    return this.json<CountedVehicleImagesResponse>(response);
   }
 
   // ------------------------------------------------------------- webhooks
