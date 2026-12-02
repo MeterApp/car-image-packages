@@ -778,6 +778,8 @@ export interface CreditPack {
 }
 
 export type PlanCode = "free" | "starter" | "pro" | "business" | "enterprise";
+/** A plan an account can be on: a listed plan, or `keep` ($15 a month, offered only when cancelling): the images already received stay licensed and served, and no new ones are added. Never on the price list. */
+export type AccountPlanCode = PlanCode | "keep";
 /** `evaluation`: evaluation and personal projects (Free); `commercial`: commercial use inside your own products while subscribed, copies on your own servers and CDN included, deleted within 30 days after the plan ends; `commercial+export`: plus a bulk export or a catalog copy under a written agreement (Enterprise). */
 export type PlanLicense = "evaluation" | "commercial" | "commercial+export";
 export type PlanInterval = "month" | "year";
@@ -812,7 +814,7 @@ export type PlanStatus = "active" | "trialing" | "past_due" | "canceled" | "unpa
 
 /** The plan in force for the account, as `GET /api/v1/account` reports it under `data.plan`. Free when there is no active subscription. */
 export interface AccountPlanInfo {
-  code: PlanCode;
+  code: AccountPlanCode;
   name: string;
   /** `active`, `trialing` and `past_due` keep the license and allowance in force. */
   status: PlanStatus;
@@ -835,8 +837,8 @@ export interface AccountPlanInfo {
   limits: {
     /** Distinct vehicle images (vehicle, color, angle) in the allowance period (`image_period`): a UTC calendar month, or on Free the account's whole life; null means no cap. */
     images_per_month: number | null;
-    /** `month`, or `lifetime`: Free's images are one allowance per account since 2026-11-11. Absent on older servers. */
-    image_period?: "month" | "lifetime";
+    /** `month`; `lifetime`: Free's images are one allowance per account since 2026-11-11; `none`: Keep adds no new images and serves only those already received. Absent on older servers. */
+    image_period?: "month" | "lifetime" | "none";
     /** Images added once when a lifetime allowance runs out (Free's courtesy); 0 on monthly plans. Absent on older servers. */
     courtesy_images?: number;
     /** Per key, unless the key carries its own override (`key.rate_limit_per_minute`). */
