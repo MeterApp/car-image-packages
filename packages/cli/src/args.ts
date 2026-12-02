@@ -24,6 +24,8 @@ export const BOOLEAN_FLAGS = new Set([
   "good",
   "bad",
   "url",
+  "wait",
+  "notify-email",
   "check",
   "worker",
   "plugins",

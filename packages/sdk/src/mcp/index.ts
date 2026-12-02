@@ -243,7 +243,7 @@ export function mcpInstructionsHead(toolset: McpToolset = DEFAULT_MCP_TOOLSET): 
 
 First look the vehicle up with resolve_vehicle, search_vehicles or decode_vin. Use check_vehicles for up to ${MAX_MCP_CHECK_VEHICLES} vehicles at once. Include the requested year. If the user gave no year, state which year you selected. Use the returned vehicle id as vehicle for subsequent calls. If confidence is low or the year differs, ask the user before proceeding. If there is no match, ${HEAD_MISSING}. Never substitute another vehicle.
 
-Use get_image_availability to check prepared views and quality without rendering. In ChatGPT, create_car_image_urls shows the image card. For an image in chat, request ttl_seconds: 604800, max_uses: 0 and renew: false. Other chat hosts can display get_car_image. Use signed URLs for pages, apps, emails and documents, or when the host cannot display image bytes. Reuse a valid URL and link to it if the card is unavailable. Use one image call per requested image. Never place the API key in URLs, logs or client code.
+Use get_image_availability to check which views are prepared. An image not prepared yet is queued (code image_queued), not failed: tell the user the estimate and ask again later. In ChatGPT, create_car_image_urls shows the image card. For an image in chat, request ttl_seconds: 604800, max_uses: 0 and renew: false. Other chat hosts can display get_car_image. Use signed URLs for pages, apps, emails and documents, or when the host cannot display image bytes. Reuse a valid URL and link to it if the card is unavailable. Use one image call per requested image. Never place the API key in URLs, logs or client code.
 
 Catalog lookups are free. A new account includes ${FREE_VEHICLE_IMAGES} free vehicle images in total and ${FREE_COURTESY_VEHICLE_IMAGES} more as a one-time courtesy after those run out. A vehicle image is one vehicle in one color from one view. Confirm the count before expanding a batch the user did not size. ${toolsetHas(toolset, "create_3d_model") ? HEAD_3D : ""}On HTTP 402, stop and share any link in the response. On HTTP 429, honor retry_after or reset_at when present.
 
@@ -454,6 +454,10 @@ export const MCP_TOOL_SCHEMAS = {
       .min(1)
       .max(50)
       .describe("One to fifty image requests. Each URL counts its vehicle image (vehicle, color, angle) for the month when created; the same image again this month adds nothing. An image's own campaign and pieces override the batch's."),
+    notify: z
+      .enum(["email"])
+      .optional()
+      .describe('"email": email the address on the account once when the images this call had to queue (queue.images) are ready. Opt-in; leave it out for no email.'),
     ttl_seconds: z.coerce
       .number()
       .int()
@@ -1184,6 +1188,15 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
       vehicle_images: meterCountSchema.optional(),
       renewal: z.looseObject({ window_seconds: z.number(), credits_per_window: z.number().optional(), until: z.string() }).nullable().optional(),
     }),
+    /** Images that are not prepared yet and were queued by this call, each by its place in `images`, with when to expect it. */
+    queue: z.looseObject({
+      images: z.array(z.looseObject({
+        index: z.number().int(),
+        queued_at: z.string(),
+        eta: z.looseObject({ typical_seconds: z.number(), slow_seconds: z.number(), estimated_ready_at: z.string() }),
+      })),
+      notify: z.looseObject({ webhook_event: z.string(), webhooks_url: z.string(), docs_url: z.string() }),
+    }).optional(),
     /** The campaign every URL shares, when they share one, and the sum of the URLs' pieces, when any has a count. */
     campaign: z.string().optional(),
     pieces: z.number().int().optional(),
@@ -1734,8 +1747,9 @@ export function imageAvailabilitySummary(data: {
 }): string {
   const upgrade = (view: { upgradable?: boolean; upgrade_reason?: string | null }) => !view.upgradable ? ""
     : view.upgrade_reason === "paint_generation" ? ", upgradable (older paint generation)" : ", upgradable (below enhanced quality)";
+  const minutes = (seconds: number) => { const n = Math.max(1, Math.round(seconds / 60)); return `about ${n} minute${n === 1 ? "" : "s"}`; };
   return "Free availability check; nothing rendered or queued. " + data.views.map((view) =>
-    `${view.view}: ${view.cached ? `prepared (cached)${view.verified ? ", verified" : ""}, ${view.quality ?? "quality unknown"}${upgrade(view)}, serves quickly from storage` : `not prepared; first render ${view.render_eta ? `about ${view.render_eta.typical_seconds} seconds` : "time unavailable"}`}`
+    `${view.view}: ${view.cached ? `prepared (cached)${view.verified ? ", verified" : ""}, ${view.quality ?? "quality unknown"}${upgrade(view)}, serves quickly from storage` : `not prepared; its first request queues it, ready in ${view.render_eta ? `${minutes(view.render_eta.typical_seconds)} (an estimate)` : "a time not known yet"}`}`
   ).join("; ") + ".";
 }
 
@@ -1790,6 +1804,20 @@ export interface ImageUrlsSummaryInput {
   /** The credit meter's charge, or the vehicle-image meter's month (`vehicle_images`). */
   billing: { credits_charged: number; credits_remaining?: number; vehicle_images?: { used: number; included: number | null; upgrade?: NearLimitUpgrade } };
   idempotent_replayed?: boolean;
+  /** Images not prepared yet, queued by the call. */
+  queue?: { images: ReadonlyArray<{ eta: { typical_seconds: number } }> };
+}
+
+/** One sentence on the images of a signed-URL result that are still being prepared; empty when all are ready. */
+export function imageQueueSentence(result: Pick<ImageUrlsSummaryInput, "data" | "queue">): string {
+  const queued = result.queue?.images ?? [];
+  if (queued.length === 0) return "";
+  const total = result.data.length;
+  const minutes = Math.max(1, Math.round(Math.max(...queued.map((image) => image.eta.typical_seconds)) / 60));
+  const one = queued.length === 1;
+  const which = queued.length === total ? (total === 1 ? "This image is" : "These images are") : `${queued.length} of the ${total} images ${one ? "is" : "are"}`;
+  return ` ${which} not prepared yet and ${one ? "is" : "are"} in the queue: expect ${one ? "it" : "them"} in about ${minutes} minute${minutes === 1 ? "" : "s"} (an estimate). ` +
+    `Until then ${one ? "its URL answers" : "their URLs answer"} code image_queued; ${one ? "it serves" : "they serve"} the image once prepared. Tell the person when to expect ${one ? "it" : "them"}.`;
 }
 
 /** The fields needed to display a minted vehicle image without another request. */
@@ -1826,11 +1854,12 @@ export function imageUrlsSummary(result: ImageUrlsSummaryInput): string {
   const renewsUntil = result.data.find((item) => item.renews_until)?.renews_until ?? null;
   const lifetime = `they expire at ${result.data[0]?.expires_at ?? "the stated time"}${renewsUntil ? ` and renew on load${images ? "" : ", one credit per window,"} until ${renewsUntil}` : ""}`;
   const display = `For chat, paste each markdown image directly in the final reply, outside code fences (or use ![vehicle description](url) for an older result). No key needed; ${lifetime}. Reuse these URLs; do not call another paid image tool to display them.`;
+  const queue = imageQueueSentence(result);
   return result.idempotent_replayed
-    ? `Replayed the result stored for this idempotency_key: ${urls}, ${images ? charged : `charged ${charged} the first time and nothing now`}. ${display}`
+    ? `Replayed the result stored for this idempotency_key: ${urls}, ${images ? charged : `charged ${charged} the first time and nothing now`}. ${display}${queue}`
     : images
-      ? `Created ${urls}; ${charged}. Each image serves as often as needed.${images.upgrade ? nearLimitSentence(images.upgrade) : ""} ${display}`
-      : `Created ${urls}; charged ${charged}, ${result.billing.credits_remaining} remaining. ${display}`;
+      ? `Created ${urls}; ${charged}. Each image serves as often as needed.${images.upgrade ? nearLimitSentence(images.upgrade) : ""} ${display}${queue}`
+      : `Created ${urls}; charged ${charged}, ${result.billing.credits_remaining} remaining. ${display}${queue}`;
 }
 
 export interface McpToolAnnotations {
@@ -1907,7 +1936,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "get_car_image",
     title: "Get car image bytes",
     description:
-      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. Where the person cannot see tool images (a terminal), use create_car_image_urls instead. Counts one vehicle image (vehicle, color, angle) for the month on the account's plan, prepared yet or not; the same image again this month adds nothing. Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call, cached or generated. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source cache|generated, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
+      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. Where the person cannot see tool images (a terminal), use create_car_image_urls instead. Counts one vehicle image (vehicle, color, angle) for the month once delivered; the same image again adds nothing. Not prepared yet is not an error: it answers code image_queued with an eta and counts nothing; tell the person the time and ask again then. Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
     inputSchema: MCP_TOOL_SCHEMAS.get_car_image,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_car_image,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -1916,7 +1945,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "create_car_image_urls",
     title: "Create signed car image URLs",
     description:
-      "Put vehicle images into web pages, apps, emails and documents: create 1-50 key-free signed URLs a browser loads directly (<img src>), each with ready-to-display Markdown. In ChatGPT, use this tool to show the inline image card. In other chat hosts, get_car_image displays the picture inline. For chat use ttl_seconds 604800, max_uses 0 and renewal off unless requested. When ChatGPT shows the card, do not repeat its images or URLs. Without a card, use the returned Markdown where supported or link the same URL. Reuse unexpired URLs; never mint twice for one image. Each URL counts its vehicle image for the month at creation (1 credit on the legacy credit meter); loads within the TTL add nothing and are publicly cacheable. Each image names its vehicle like get_car_image: look each distinct vehicle up once (resolve_vehicle, search_vehicles or decode_vin, all free) and pass its id as vehicle, or send make, model and year in catalog spelling. Each takes any paint color (a preset or a hex) and the same sizing options (width, height, fit, background, framing, trim, padding, shadow); format auto makes the URL serve webp or png per viewer. For email, CMS pages or documents that outlive a TTL, set renew: true with ttl_seconds 604800: the URL keeps serving past expiry, renewing in each opened week (one more credit per week on the legacy credit meter), for up to renew_days. Pass idempotency_key when the call might be repeated: a retry with the same key and arguments replays the first result instead of billing again. Returns id, url, markdown, expires_at, max_uses, renews_until and the normalized vehicle for each image. Prefer this over get_car_image for HTML, Markdown files, documents, emails and websites. For a mailer or email send, pass campaign and each image's pieces (how many pieces it appears in) when the human gives them; they never change an image or the charge. State expiry briefly.",
+      "Put vehicle images into web pages, apps, emails and documents: create 1-50 key-free signed URLs a browser loads directly (<img src>), each with ready-to-display Markdown. In ChatGPT, use this tool to show the inline image card. In other chat hosts, get_car_image displays the picture inline. For chat use ttl_seconds 604800, max_uses 0 and renewal off unless requested. When ChatGPT shows the card, do not repeat its images or URLs. Without a card, use the returned Markdown where supported or link the same URL. Reuse unexpired URLs; never mint twice for one image. Each URL counts its vehicle image for the month at creation (1 credit on the legacy credit meter); loads within the TTL add nothing and are publicly cacheable. An image not prepared yet is queued and listed under queue.images with an eta; its URL serves it once prepared. Tell the person the time. Each image names its vehicle like get_car_image: look each distinct vehicle up once (resolve_vehicle, search_vehicles or decode_vin, all free) and pass its id as vehicle, or send make, model and year in catalog spelling. Each takes any paint color (a preset or a hex) and the same sizing options (width, height, fit, background, framing, trim, padding, shadow); format auto makes the URL serve webp or png per viewer. For email, CMS pages or documents that outlive a TTL, set renew: true with ttl_seconds 604800: the URL keeps serving past expiry, renewing in each opened week (one more credit per week on the legacy credit meter), for up to renew_days. Pass idempotency_key when the call might be repeated: a retry with the same key and arguments replays the first result instead of billing again. Returns id, url, markdown, expires_at, max_uses, renews_until and the normalized vehicle for each image. Prefer this over get_car_image for HTML, Markdown files, documents, emails and websites. For a mailer or email send, pass campaign and each image's pieces (how many pieces it appears in) when the human gives them; they never change an image or the charge. State expiry briefly.",
     inputSchema: MCP_TOOL_SCHEMAS.create_car_image_urls,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.create_car_image_urls,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -2003,7 +2032,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_image_availability: {
     name: "get_image_availability",
     title: "Check prepared images and quality",
-    description: "Free, read-only check before generating an image. Look the vehicle up first and pass its vehicle id. Check one view or omit view for all nine; pass the requested paint as color. cached true means the view is prepared: it serves quickly from storage, without waiting for a new render. verified true means the image served for that view was compared with the manufacturer's own material for that model year and matched; false says only that the view has not been verified yet, as most have not, never that it is wrong. Returns each view's quality (standard, enhanced or premium; null when no stored image), its paint_generation against latest_paint_generation, upgrade state (upgradable with upgrade_reason paint_generation or quality: an upgrade redraws the view with the latest paint generation at enhanced quality and stores the new version), and render_eta for views not cached. It renders nothing, queues nothing and counts no image usage. This does not authorize a render or an upgrade. Unlike a public preview, this checks what an authenticated image request would serve, including the requested color.",
+    description: "Free, read-only check before generating an image. Look the vehicle up first and pass its vehicle id. Check one view or omit view for all nine; pass the requested paint as color. cached true means the view is prepared: it serves at once from storage. A view that is not prepared is queued by its first request, which answers code image_queued with an estimate. verified true means the image served for that view was compared with the manufacturer's own material for that model year and matched; false says only that the view has not been verified yet, as most have not, never that it is wrong. Returns each view's quality (standard, enhanced or premium; null when no stored image), its paint_generation against latest_paint_generation, upgrade state (upgradable with upgrade_reason paint_generation or quality: an upgrade redraws the view with the latest paint generation at enhanced quality and stores the new version), and render_eta for views not cached. It renders nothing, queues nothing and counts no image usage. This does not authorize a render or an upgrade. Unlike a public preview, this checks what an authenticated image request would serve, including the requested color.",
     inputSchema: MCP_TOOL_SCHEMAS.get_image_availability,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_image_availability,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },

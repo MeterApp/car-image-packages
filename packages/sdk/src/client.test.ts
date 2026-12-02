@@ -984,3 +984,59 @@ describe("campaign tracking", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });
+
+// The image queue (/docs/images#queue): an image that is not prepared yet is queued, not made while the call waits.
+describe("images that are not prepared yet", () => {
+  const eta = { typical_seconds: 480, slow_seconds: 1200, estimated_ready_at: "2026-12-02T12:08:00Z" };
+  const notify = { webhook_event: "image.ready", webhooks_url: "https://carimage.dev/dashboard/webhooks", email: { requested: false, parameter: "notify=email" }, docs_url: "https://carimage.dev/docs/images#queue" };
+  const queued = () => problem(409, "Image is being prepared", "This view of the vehicle has not been prepared yet.",
+    { code: "image_queued", retryable: true, retry_after_seconds: 480, queued_at: "2026-12-02T12:00:00Z", eta, notify }, { "Retry-After": "480" });
+  const image = () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Image-Source": "cache" } });
+  const car = { make: "toyota", model: "camry", year: 2024 } as const;
+
+  it("getImage throws a queued error that says when to expect the image, and never retries it", async () => {
+    const { instance, calls } = client([queued()]);
+    const error = await instance.getImage(car).catch((caught: unknown) => caught as CarImageError);
+    expect(error).toBeInstanceOf(CarImageError);
+    expect(error.isImageQueued).toBe(true);
+    expect(error.isRetryable).toBe(false);
+    expect(error.queued).toEqual({ eta, queuedAt: "2026-12-02T12:00:00Z", retryAfterSeconds: 480, notify });
+    expect(calls).toHaveLength(1);
+    // Any other error has no queue answer.
+    expect(new CarImageError({ status: 409, title: "Conflict", detail: "x", problem: { code: "idempotency_conflict" } }).queued).toBeNull();
+  });
+
+  it("notify: \"email\" is sent in the query of an image and in the body of a signed-URL batch; anything else is refused before a request", async () => {
+    const urls = () => new Response(JSON.stringify({ data: [], billing: { charged_on: "creation", credits_charged: 0 }, request_id: "r",
+      queue: { images: [{ index: 0, queued_at: "2026-12-02T12:00:00Z", eta }], notify } }), { status: 201, headers: { "Content-Type": "application/json" } });
+    const { instance, calls } = client([image(), urls()]);
+    await instance.getImage(car, { notify: "email" });
+    expect(new URL(calls[0]!.url).searchParams.get("notify")).toBe("email");
+    const created = await instance.createImageUrls([car], { notify: "email" });
+    expect(calls[1]!.body).toMatchObject({ notify: "email" });
+    expect(created.queue?.images[0]).toEqual({ index: 0, queued_at: "2026-12-02T12:00:00Z", eta });
+    await expect(instance.getImage(car, { notify: "sms" as "email" })).rejects.toThrow('notify must be "email"');
+    expect(calls).toHaveLength(2);
+  });
+
+  it("waitForImage asks again after the server's Retry-After, capped by maxIntervalMs, until the image is delivered", async () => {
+    sleep.mockClear();
+    const seen: number[] = [];
+    const { instance, calls } = client([queued(), queued(), image()]);
+    const result = await instance.waitForImage(car, { maxIntervalMs: 60_000, onQueued: (q) => seen.push(q.eta.typical_seconds) });
+    expect(result.source).toBe("cache");
+    expect(calls).toHaveLength(3);
+    expect(seen).toEqual([480, 480]);
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([60_000, 60_000]);
+  });
+
+  it("waitForImage gives up after timeoutMs with the last estimate, and passes every other error straight through", async () => {
+    const timedOut = await client([queued()]).instance.waitForImage(car, { timeoutMs: 0 }).catch((caught: unknown) => caught as CarImageError);
+    expect(timedOut.status).toBe(408);
+    expect(timedOut.detail).toContain("2026-12-02T12:08:00Z");
+    expect(timedOut.problem?.eta).toEqual(eta);
+    const missing = await client([problem(404, "Vehicle not found", "No such vehicle.", { code: "vehicle_not_found" })]).instance
+      .waitForImage(car).catch((caught: unknown) => caught as CarImageError);
+    expect(missing.status).toBe(404);
+  });
+});

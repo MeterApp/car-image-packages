@@ -384,7 +384,9 @@ describe("MCP tool definitions", () => {
       expect(shown, toolset).toContain("In ChatGPT, create_car_image_urls shows the image card.");
       expect(shown, toolset).toContain("ttl_seconds: 604800, max_uses: 0 and renew: false");
       expect(shown, toolset).toContain("Use signed URLs for pages, apps, emails and documents, or when the host cannot display image bytes.");
-      expect(shown, toolset).toContain("get_image_availability to check prepared views and quality without rendering");
+      expect(shown, toolset).toContain("get_image_availability to check which views are prepared");
+      // The image queue: a 409 image_queued is an answer, not a failure.
+      expect(shown, toolset).toContain("An image not prepared yet is queued (code image_queued), not failed: tell the user the estimate and ask again later.");
       expect(shown, toolset).toContain("resolve_vehicle, search_vehicles or decode_vin");
       // When to ask, what it costs, and when to stop.
       expect(shown, toolset).toMatch(/confidence is low or the year differs, ask the user before proceeding/);

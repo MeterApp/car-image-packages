@@ -1,5 +1,8 @@
-export { CarImageClient, usageFromHeaders, type CarImageClientOptions, type CheckVehiclesOptions, type LastFailure, type RequestOptions } from "./client.js";
-export { CarImageError, isCarImageError, type CarImageErrorInit, type ProblemDetails, type VehicleSuggestion } from "./errors.js";
+export { CarImageClient, usageFromHeaders, type CarImageClientOptions, type CheckVehiclesOptions, type LastFailure, type RequestOptions, type WaitForImageOptions } from "./client.js";
+export {
+  CarImageError, isCarImageError,
+  type CarImageErrorInit, type ProblemDetails, type QueuedImage, type QueueEta, type QueueNotify, type VehicleSuggestion,
+} from "./errors.js";
 export {
   assertImageParams,
   assertVehicleSelector,
