@@ -683,7 +683,6 @@ describe("MCP tool output schemas", () => {
       stage: "geometry",
       vehicle: { id: "veh_errc87t1jgata", make: "toyota", model: "camry", year: 2025 },
       color: "#1a2b3c",
-      generator: "meshy-7",
       files: null,
       polycount: null,
       error: null,

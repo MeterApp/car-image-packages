@@ -204,7 +204,8 @@ export function usageFromHeaders(headers: Headers): ImageUsage | null {
 
 function sourceHeader(headers: Headers): ImageSource | null {
   const raw = headers.get("x-image-source");
-  return raw === "cache" || raw === "generated" ? raw : null;
+  if (raw === "generated") return "prepared";
+  return raw === "cache" || raw === "prepared" ? raw : null;
 }
 
 /** `X-Vehicle-Appearance`: `default`, or `default; market=AU`. */

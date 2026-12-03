@@ -552,7 +552,7 @@ export const MCP_TOOL_SCHEMAS = {
     category: z
       .enum(IMAGE_REPORT_CATEGORIES)
       .optional()
-      .describe("What is wrong with the image: identity (the wrong vehicle or generation, the default), camera (the wrong angle) or paint for wrong_image; quality for poor_quality. Omit for missing_vehicle."),
+      .describe("What is wrong with the image: identity (the wrong vehicle or body style, the default), camera (the wrong angle) or paint for wrong_image; quality for poor_quality. Omit for missing_vehicle."),
     asset_id: z.string().uuid().optional().describe("The image asset id, when a response returned one."),
     request_id: z
       .string()
@@ -570,7 +570,7 @@ export const MCP_TOOL_SCHEMAS = {
       .string()
       .max(IMAGE_REPORT_REASON_MAX_LENGTH)
       .optional()
-      .describe("What is wrong, in a line, e.g. 'shows the previous generation'. No personal data."),
+      .describe("What is wrong, in a line, e.g. 'shows the previous body style'. No personal data."),
     external_ref: z
       .string()
       .max(IMAGE_REPORT_EXTERNAL_REF_MAX_LENGTH)
@@ -1089,7 +1089,6 @@ const model3dSchema = z.looseObject({
   vehicle: z.looseObject({ id: z.string().nullable(), make: z.string(), model: z.string(), year: z.number().int() }),
   /** A preset name, or a hex paint as #rrggbb. */
   color: z.string(),
-  generator: z.string(),
   /** Present once status is ready. */
   files: z
     .looseObject({
@@ -1137,7 +1136,7 @@ const model3dSchema = z.looseObject({
 export const MCP_TOOL_OUTPUT_SCHEMAS = {
   get_make_logo: z.looseObject({
     credits_charged: z.number().nullable(), credits_remaining: z.number().nullable(),
-    source: z.enum(["cache", "generated"]).nullable(),
+    source: z.enum(["cache", "prepared"]).nullable(),
     width: z.number().int().nullable(), height: z.number().int().nullable(),
     content_type: z.string(), etag: z.string().nullable(), request_id: z.string().nullable(),
     notice: z.string(),
@@ -1149,7 +1148,7 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
     /** Vehicle-image meter: the month's vehicle images after this call. */
     vehicle_images: meterCountSchema.optional(),
 
-    source: z.enum(["cache", "generated"]).nullable(),
+    source: z.enum(["cache", "prepared"]).nullable(),
     width: z.number().int().nullable(),
     height: z.number().int().nullable(),
     content_type: z.string(),
@@ -1218,15 +1217,15 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
         /** The stored image of this view is verified; false says only that it has not been verified yet. */
         verified: z.boolean().optional(),
         quality: z.enum(["standard", "enhanced", "premium"]).nullable(),
-        paint_generation: z.number().int().nullable(),
+        paint_version: z.number().int().nullable(),
         upgradable: z.boolean(),
-        upgrade_reason: z.enum(["paint_generation", "quality"]).nullable(),
+        upgrade_reason: z.enum(["paint_version", "quality"]).nullable(),
         upgrade_in_progress: z.boolean(),
         render_eta: z.looseObject({ typical_seconds: z.number(), slow_seconds: z.number(), samples: z.number().int() }).nullable(),
         upgrade_eta: z.looseObject({ typical_seconds: z.number(), slow_seconds: z.number(), samples: z.number().int() }).nullable(),
       })),
       summary: z.looseObject({ cached: z.number().int(), verified: z.number().int().optional(), high_quality: z.number().int(), upgradable: z.number().int() }),
-      latest_paint_generation: z.number().int(),
+      latest_paint_version: z.number().int(),
       estimates: z.record(z.string(), z.looseObject({ typical_seconds: z.number(), slow_seconds: z.number(), samples: z.number().int() })),
     }),
     request_id: z.string(),
@@ -1603,7 +1602,9 @@ export function model3dSummary(model: Model3dSummaryInput, billing?: { credits_c
       const url = (error as { image_url?: string } | null | undefined)?.image_url;
       return url ? ` Or request an image of the same vehicle instead (get_car_image; ${url}).` : "";
     };
-    return `${charge}3D model ${model.id} failed: ${model.error?.message ?? "the model could not be generated"}. ${model3dRetry(model.error)}${imageInstead(model.error)}`;
+    const message = model.error?.message ?? "We couldn’t build this 3D model.";
+    const sentence = /[.!?]$/.test(message) ? message : `${message}.`;
+    return `${charge}3D model ${model.id} failed: ${sentence} ${model3dRetry(model.error)}${imageInstead(model.error)}`;
   }
   const eta = model.estimated_seconds_remaining === null ? "" : `, about ${model.estimated_seconds_remaining} s left`;
   return `${charge}3D model ${model.id} is ${model.status} (${model.progress}%${model.stage ? `, ${model.stage}` : ""}${eta}): ${car}. Poll get_3d_model(id) again in a few seconds; do not create it twice.${hosted}`;
@@ -1746,7 +1747,7 @@ export function imageAvailabilitySummary(data: {
   views: Array<{ view: string; cached: boolean; verified?: boolean; quality: string | null; upgradable?: boolean; upgrade_reason?: string | null; render_eta: { typical_seconds: number } | null }>;
 }): string {
   const upgrade = (view: { upgradable?: boolean; upgrade_reason?: string | null }) => !view.upgradable ? ""
-    : view.upgrade_reason === "paint_generation" ? ", upgradable (older paint generation)" : ", upgradable (below enhanced quality)";
+    : view.upgrade_reason === "paint_version" ? ", upgradable (older paint version)" : ", upgradable (below enhanced quality)";
   const minutes = (seconds: number) => { const n = Math.max(1, Math.round(seconds / 60)); return `about ${n} minute${n === 1 ? "" : "s"}`; };
   return "Free availability check; nothing rendered or queued. " + data.views.map((view) =>
     `${view.view}: ${view.cached ? `prepared (cached)${view.verified ? ", verified" : ""}, ${view.quality ?? "quality unknown"}${upgrade(view)}, serves quickly from storage` : `not prepared; its first request queues it, ready in ${view.render_eta ? `${minutes(view.render_eta.typical_seconds)} (an estimate)` : "a time not known yet"}`}`
@@ -1927,7 +1928,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_make_logo: {
     name: "get_make_logo",
     title: "Get make logo",
-    description: `Generate or fetch a transparent catalog make logo inline. COSTS 1 CREDIT per successful delivery, including cache hits; failures refund. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Generated logos may be inaccurate: inspect before use. ${MAKE_LOGO_NOTICE}`,
+    description: `Get a transparent catalog make logo. COSTS 1 CREDIT per successful delivery, including cache hits; failures refund. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Inspect the logo before use. ${MAKE_LOGO_NOTICE}`,
     inputSchema: MCP_TOOL_SCHEMAS.get_make_logo,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_make_logo,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -1936,7 +1937,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "get_car_image",
     title: "Get car image bytes",
     description:
-      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. Where the person cannot see tool images (a terminal), use create_car_image_urls instead. Counts one vehicle image (vehicle, color, angle) for the month once delivered; the same image again adds nothing. Not prepared yet is not an error: it answers code image_queued with an eta and counts nothing; tell the person the time and ask again then. Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
+      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. Where the person cannot see tool images (a terminal), use create_car_image_urls instead. Counts one vehicle image (vehicle, color, angle) for the month once delivered; the same image again adds nothing. Not prepared yet is not an error: it answers code image_queued with an eta and counts nothing; tell the person the time and ask again then. Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source cache|prepared, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
     inputSchema: MCP_TOOL_SCHEMAS.get_car_image,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_car_image,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -2032,7 +2033,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_image_availability: {
     name: "get_image_availability",
     title: "Check prepared images and quality",
-    description: "Free, read-only check before generating an image. Look the vehicle up first and pass its vehicle id. Check one view or omit view for all nine; pass the requested paint as color. cached true means the view is prepared: it serves at once from storage. A view that is not prepared is queued by its first request, which answers code image_queued with an estimate. verified true means the image served for that view was compared with the manufacturer's own material for that model year and matched; false says only that the view has not been verified yet, as most have not, never that it is wrong. Returns each view's quality (standard, enhanced or premium; null when no stored image), its paint_generation against latest_paint_generation, upgrade state (upgradable with upgrade_reason paint_generation or quality: an upgrade redraws the view with the latest paint generation at enhanced quality and stores the new version), and render_eta for views not cached. It renders nothing, queues nothing and counts no image usage. This does not authorize a render or an upgrade. Unlike a public preview, this checks what an authenticated image request would serve, including the requested color.",
+    description: "Free, read-only check before requesting an image. Look the vehicle up first and pass its vehicle id. Check one view or omit view for all nine; pass the requested paint as color. cached true means the view is prepared: it serves at once from storage. A view that is not prepared is queued by its first request, which answers code image_queued with an estimate. verified true means the image served for that view was compared with the manufacturer's own material for that model year and matched; false says only that the view has not been verified yet, as most have not, never that it is wrong. Returns each view's quality (standard, enhanced or premium; null when no stored image), its paint_version against latest_paint_version, upgrade state (upgradable with upgrade_reason paint_version or quality: an upgrade redraws the view with the latest paint version at enhanced quality and stores the new version), and render_eta for views not cached. It renders nothing, queues nothing and counts no image usage. This does not authorize a render or an upgrade. Unlike a public preview, this checks what an authenticated image request would serve, including the requested color.",
     inputSchema: MCP_TOOL_SCHEMAS.get_image_availability,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_image_availability,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2112,7 +2113,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "report_image",
     title: "Report an image or a missing vehicle",
     description:
-      "Free. Use it when the human says a picture is the wrong car, generation, angle or paint (type wrong_image), is poorly drawn (poor_quality), or that a vehicle is missing from the catalog (missing_vehicle: make, model and year only). Name the image by request_id or asset_id when you have one, else by vehicle with view and color. One call files a tracked report and starts the fix: reports from enough accounts take the image out of service while it is redrawn; a missing vehicle joins the catalog request. A repeat on the same image folds into the open report (created: false, same id). Show the human the report's url, a page private to their account, and keep its id. No personal data in reason or external_ref. Not for API errors: that is report_issue.",
+      "Free. Use it when the human says a picture is the wrong car, body style, angle or paint (type wrong_image), is poorly drawn (poor_quality), or that a vehicle is missing from the catalog (missing_vehicle: make, model and year only). Name the image by request_id or asset_id when you have one, else by vehicle with view and color. One call files a tracked report and starts the fix: reports from enough accounts take the image out of service while it is redrawn; a missing vehicle joins the catalog request. A repeat on the same image folds into the open report (created: false, same id). Show the human the report's url, a page private to their account, and keep its id. No personal data in reason or external_ref. Not for API errors: that is report_issue.",
     inputSchema: MCP_TOOL_SCHEMAS.report_image,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.report_image,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -2247,7 +2248,7 @@ export interface ApiEndpointReference {
 export const API_REFERENCE: ApiEndpointReference[] = [
   {
     method: "GET", path: "/api/v1/images/logo", auth: "bearer", credits: "1 credit per delivered logo, including cache hits",
-    summary: "Prompt-generated catalog make logo. Third-party trademarks, referential display only; no license or VehiclesDB indemnity. See /terms#logos.",
+    summary: "Illustrated catalog make logo. Third-party trademarks, referential display only; no license or VehiclesDB indemnity. See /terms#logos.",
     params: ["make (required catalog make name or slug)", "size (thumb|small|medium|large)", "w, h (1–1024)", "fit (contain|cover|inside)", "background (transparent|white|black|hex)", "trim (1), padding (0–50, with trim)", "format (png|webp|jpg|auto)"],
     sdk: "client.getMakeLogo({ make: 'toyota', width: 256 })",
     cli: "car-image logo --make Toyota --width 256 --out toyota-logo.png",
@@ -2262,7 +2263,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     path: "/api/v1/images/car",
     summary: "Get a vehicle image (bytes, or a signed URL with Accept: application/json).",
     auth: "bearer",
-    credits: "0 on a plan: counts one vehicle image (vehicle, color, angle) for the UTC month, prepared yet or not; the same image again this month adds nothing. Legacy credit meter: 1 per call (cached or generated)",
+    credits: "0 on a plan: counts one vehicle image (vehicle, color, angle) for the UTC month, prepared yet or not; the same image again this month adds nothing. Legacy credit meter: 1 per call (served from storage or newly prepared)",
     params: [
       "make (required unless vehicle is given)",
       "model (required unless vehicle is given)",
@@ -2283,8 +2284,8 @@ export const API_REFERENCE: ApiEndpointReference[] = [
       "market (optional; the market of sale as an ISO 3166-1 alpha-2 code such as AU, any case; the account's default market when omitted; never part of what the image is: the same vehicle, color and view is one image and one counted vehicle image under any market)",
     ],
     returns:
-      "image bytes; headers X-Credits-Charged (0 on a plan), X-Vehicle-Images-Used, X-Vehicle-Images-Included (a number or unlimited; X-Credits-Remaining instead on the legacy credit meter), X-Image-Source (cache|generated), X-Image-Width, X-Image-Height, X-Vehicle-Appearance (default, or default; market=AU: which appearance was served, the default one for every market today), X-Image-Verified (YYYY-MM-DD the exact bytes were compared with the manufacturer's material for that model year and matched; absent when not checked, which does not mean wrong), ETag, X-Request-Id (Vary: Accept with format=auto). With Accept: application/json: {data:{url,expires_at,vehicle:{vehicle_id,make,model,year,view,color,…},width,height,format,appearance:{market,scope}}, billing:{credits_charged:0, vehicle_images:{used,included}} (credit meter: {credits_charged,credits_remaining}), request_id}",
-    errors: ["400 invalid params (also vehicle together with make/model/year)", "401 missing/invalid key", "402 plan_image_limit (used, included, requested, resets_at, pack_url, checkout_url; nothing charged; legacy credit meter: insufficient credits)", "404 vehicle not in catalog or unknown vehicle id", "429 rate limited (Retry-After)", "502 render failed (refunded)", "503 generation_at_capacity: new renders resume at reset_at (Retry-After; nothing charged)"],
+      "image bytes; headers X-Credits-Charged (0 on a plan), X-Vehicle-Images-Used, X-Vehicle-Images-Included (a number or unlimited; X-Credits-Remaining instead on the legacy credit meter), X-Image-Source (cache|prepared), X-Image-Width, X-Image-Height, X-Vehicle-Appearance (default, or default; market=AU: which appearance was served, the default one for every market today), X-Image-Verified (YYYY-MM-DD the exact bytes were compared with the manufacturer's material for that model year and matched; absent when not checked, which does not mean wrong), ETag, X-Request-Id (Vary: Accept with format=auto). With Accept: application/json: {data:{url,expires_at,vehicle:{vehicle_id,make,model,year,view,color,…},width,height,format,appearance:{market,scope}}, billing:{credits_charged:0, vehicle_images:{used,included}} (credit meter: {credits_charged,credits_remaining}), request_id}",
+    errors: ["400 invalid params (also vehicle together with make/model/year)", "401 missing/invalid key", "402 plan_image_limit (used, included, requested, resets_at, pack_url, checkout_url; nothing charged; legacy credit meter: insufficient credits)", "404 vehicle not in catalog or unknown vehicle id", "429 rate limited (Retry-After)", "502 render failed (refunded)", "503 image_preparation_at_capacity: new renders resume at reset_at (Retry-After; nothing charged)"],
     notes: "On 402 stop: images already received this month keep serving; hand the human checkout_url (a higher plan) with the price, or pack_url (Image Packs); buy only when they ask or a spending mandate they set covers it. Respect Retry-After on 429.",
     sdk: "client.getImage({ make, model, year, view, color, size, width, height, aspectRatio, resolution, fit, background, framing, trim, padding, shadow, format, market }) / client.getImage({ vehicle: 'veh_…', color: '#1a2b3c' }) / client.getImageUrl(...)",
     cli: "car-image get --make Porsche --model 911 --year 2024 --view side --color red --out car.png · car-image get --vehicle veh_395yw8tn73ff8 --color 1a2b3c [--market AU]",
@@ -2345,7 +2346,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
   {
     method: "POST",
     path: "/api/v1/images/reports",
-    summary: "Report a wrong image (the wrong car, generation, angle or paint), a poor image, or a vehicle the catalog lacks. One tracked report that starts the fix: open reports from 2 accounts take an image out of service while it is redrawn; a missing vehicle joins the catalog request. A repeat from the same account on the same image (or vehicle) folds into the open report.",
+    summary: "Report a wrong image (the wrong car, body style, angle or paint), a poor image, or a vehicle the catalog lacks. One tracked report that starts the fix: open reports from 2 accounts take an image out of service while it is redrawn; a missing vehicle joins the catalog request. A repeat from the same account on the same image (or vehicle) folds into the open report.",
     auth: "bearer",
     credits: "free (5,000 reports a day per account)",
     params: [
@@ -2432,7 +2433,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     auth: "bearer",
     credits: `${MODEL_3D_PRICE} per model (credits_per_model, reported by GET /api/v1/3d), charged at creation whether the model is cached, in progress or new -- free when the account already holds a live request for the same vehicle and color (billing.already_owned); a failed model is refunded; polls, downloads and publishing are free`,
     params: ["make, model, year — or vehicle (a veh_… id), never both", "color (preset or hex such as #1a2b3c; default silver)", "webhook_url (https, public host; receives one POST {event:'3d_model.ready'|'3d_model.failed', data, sent_at} with X-CarImage-Event and X-CarImage-Delivery, retried up to five times)", "webhook_secret (with webhook_url: X-CarImage-Signature: sha256=<hex HMAC of the raw body>)", "publish (true: key-free URLs and an embed at once, see /api/v1/3d/{id}/publish)", "header Idempotency-Key (optional; same rules as /api/v1/image-urls)"],
-    returns: "202 while queued or processing, 200 when already ready: {data:{id, object:'3d_model', status:queued|processing|ready|failed, progress:0-100, stage, vehicle:{id,make,model,year}, color, generator, files:{glb|glb_web|usdz|fbx|thumbnail|paint_mask:{url,bytes,content_type}}|null, polycount, error, estimated_seconds_remaining, webhook, public:{id,url,files,embed:{script,html},published_at}|null, created_at, updated_at, ready_at}, billing:{charged_on:'creation',credits_charged,credits_remaining,already_owned}, request_id}; Location: /api/v1/3d/{id}",
+    returns: "202 while queued or processing, 200 when already ready: {data:{id, object:'3d_model', status:queued|processing|ready|failed, progress:0-100, stage, vehicle:{id,make,model,year}, color, files:{glb|glb_web|usdz|fbx|thumbnail|paint_mask:{url,bytes,content_type}}|null, polycount, error, estimated_seconds_remaining, webhook, public:{id,url,files,embed:{script,html},published_at}|null, created_at, updated_at, ready_at}, billing:{charged_on:'creation',credits_charged,credits_remaining,already_owned}, request_id}; Location: /api/v1/3d/{id}",
     errors: ["400 invalid body or webhook URL", "401", "402 insufficient credits", "404 vehicle not in catalog", "409/422 Idempotency-Key conflicts", "503 3D models disabled or at daily capacity (Retry-After; nothing charged)"],
     notes: "Ask the human before spending. The first model takes 10–20 minutes; further colors take 1–2 minutes: poll GET /api/v1/3d/{id} every few seconds or use the webhook; never re-POST to check progress. Ordering a vehicle and color the account already owns is free, so re-ordering is safe.",
     sdk: "client.create3dModel({ make, model, year } | { vehicle }, { color, webhookUrl, webhookSecret, publish, idempotencyKey }) then client.wait3dModel(id)",

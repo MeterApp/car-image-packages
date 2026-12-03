@@ -28,7 +28,7 @@ function fakeApi(overrides: Record<string, (init?: RequestInit) => Response> = {
     "POST /api/v1/image-urls": () => json({ data: [{ id: "u1", url: `${BASE}/api/v1/delivery/tok`, expires_at: "2026-01-01T00:00:00Z", max_uses: 0 }], billing: { charged_on: "creation", credits_charged: 1, credits_remaining: 99 }, request_id: "req_urls" }, 201),
     "HEAD https://api.test/api/v1/delivery/tok": () => image({}, "HEAD"),
     "GET https://api.test/api/v1/delivery/tok": () => image(),
-    "GET /api/v1/images/car?make=Porsche&model=911&year=2024&view=front-3-4&w=256": () => image({ "X-Image-Source": "generated", "X-Credits-Charged": "1", "X-Credits-Remaining": "98", "X-Request-Id": "req_img" }),
+    "GET /api/v1/images/car?make=Porsche&model=911&year=2024&view=front-3-4&w=256": () => image({ "X-Image-Source": "prepared", "X-Credits-Charged": "1", "X-Credits-Remaining": "98", "X-Request-Id": "req_img" }),
     "POST /api/v1/feedback": (init) => {
       calls.push(`feedback ${String(init?.body)}`);
       return json({ data: {}, request_id: "req_fb" }, 201);
@@ -77,7 +77,7 @@ describe("runDoctor", () => {
     ]);
     expect(checks.every((check) => check.status === "pass")).toBe(true);
     expect(checks.find((check) => check.name === "image-urls")?.credits).toBe(1);
-    expect(checks.find((check) => check.name === "image")).toMatchObject({ credits: 1, cache: "generated", requestId: "req_img" });
+    expect(checks.find((check) => check.name === "image")).toMatchObject({ credits: 1, cache: "prepared", requestId: "req_img" });
     expect(checks.find((check) => check.name === "delivery:get")?.cache).toBe("cache");
     expect(checks.every((check) => check.latencyMs === 5)).toBe(true);
     // The doctor never writes a rating: a synthetic "good" on every run would feed the quality loop noise.

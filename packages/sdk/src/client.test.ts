@@ -247,7 +247,7 @@ describe("CarImageClient", () => {
   it("does not retry a 503 whose Retry-After is longer than maxRetryDelayMs, and says when (#72)", async () => {
     sleep.mockClear();
     const { instance, fetchImpl } = client([
-      problem(503, "Image generation at capacity", "resumes at midnight UTC", { code: "generation_at_capacity", retry_after_seconds: 30000 }, { "Retry-After": "30000" }),
+      problem(503, "Image unavailable", "resumes at midnight UTC", { code: "image_preparation_at_capacity", retry_after_seconds: 30000 }, { "Retry-After": "30000" }),
       Response.json({ data: { credits: 42 }, request_id: "r" }),
     ]);
     const error = (await instance.account().catch((e: unknown) => e)) as CarImageError;
@@ -739,7 +739,7 @@ it("getMakeLogo sends only make and transforms and reads billing metadata", asyn
   expect(url.pathname).toBe("/api/v1/images/logo");
   expect(Object.fromEntries(url.searchParams)).toEqual({ make: "Toyota", w: "256", h: "128", trim: "1", padding: "5", background: "#fff" });
   expect(calls[0].headers.get("authorization")).toContain("Bearer ");
-  expect(result).toMatchObject({ creditsCharged: 1, creditsRemaining: 42, source: "generated", vehicleId: null });
+  expect(result).toMatchObject({ creditsCharged: 1, creditsRemaining: 42, source: "prepared", vehicleId: null });
   expect(result.bytes).toEqual(new Uint8Array([1, 2]));
 });
 
