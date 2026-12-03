@@ -204,7 +204,6 @@ const MODEL_3D = {
   stage: "geometry",
   vehicle: { id: "veh_errc87t1jgata", make: "toyota", model: "camry", year: 2025 },
   color: "#1a2b3c",
-  generator: "meshy-7",
   files: null,
   polycount: null,
   error: null,
@@ -947,8 +946,8 @@ describe("stdio make logo tool", () => {
 
 it.each(["standard", "enhanced", "premium", null])("checks cached quality %s through GET only", async (quality) => {
   const cached = quality !== null;
-  const view = { view: "side", cached, quality, paint_generation: cached ? 2 : null, upgradable: quality === "standard", upgrade_reason: quality === "standard" ? "quality" : null, upgrade_in_progress: false, render_eta: cached ? null : { typical_seconds: 15, slow_seconds: 25, samples: 20 }, upgrade_eta: null };
-  const answer = { data: { object: "image_availability", vehicle: { id: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }, color: "red", views: [view], summary: { cached: cached ? 1 : 0, high_quality: 0, upgradable: 0 }, latest_paint_generation: 2, estimates: {} }, request_id: "availability" };
+  const view = { view: "side", cached, quality, paint_version: cached ? 2 : null, upgradable: quality === "standard", upgrade_reason: quality === "standard" ? "quality" : null, upgrade_in_progress: false, render_eta: cached ? null : { typical_seconds: 15, slow_seconds: 25, samples: 20 }, upgrade_eta: null };
+  const answer = { data: { object: "image_availability", vehicle: { id: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }, color: "red", views: [view], summary: { cached: cached ? 1 : 0, high_quality: 0, upgradable: 0 }, latest_paint_version: 2, estimates: {} }, request_id: "availability" };
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   const payload = await toolCallPayload([Response.json(answer)], "get_image_availability", { vehicle: "veh_78qtwrgh37bkr", view: "side", color: "red" }, calls);
   expect(payload.result?.isError).not.toBe(true);

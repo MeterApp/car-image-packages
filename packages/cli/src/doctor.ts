@@ -8,7 +8,7 @@ export interface DoctorCheck {
   name: string;
   status: CheckStatus;
   latencyMs: number | null;
-  /** X-Image-Source: cache | generated. */
+  /** X-Image-Source: cache | prepared. */
   cache: string | null;
   credits: number | null;
   notes: string;

@@ -471,7 +471,7 @@ export interface ImageRequestBody {
   market?: Market;
 }
 
-export type ImageSource = "cache" | "generated";
+export type ImageSource = "cache" | "prepared";
 
 export interface ImageResult {
   bytes: Uint8Array;
@@ -694,8 +694,8 @@ export interface RenderEta {
   slow_seconds: number;
   samples: number;
 }
-/** Why a stored view can be upgraded: it was drawn with an older paint generation, or below enhanced quality. */
-export type ImageUpgradeReason = "paint_generation" | "quality";
+/** Why a stored view can be upgraded: it was drawn with an older paint version, or below enhanced quality. */
+export type ImageUpgradeReason = "paint_version" | "quality";
 export interface ImageViewAvailability {
   view: string;
   /** Prepared/cached: serves from storage without waiting for a new render. */
@@ -709,11 +709,11 @@ export interface ImageViewAvailability {
    */
   verified: boolean;
   quality: ImageQuality | null;
-  /** The paint generation the stored view was drawn with (compare with `latest_paint_generation`); null when it is not stored. */
-  paint_generation: number | null;
-  /** An upgrade can redraw this view now with the latest paint generation at enhanced quality and store the new version. */
+  /** The paint version the stored view was drawn with (compare with `latest_paint_version`); null when it is not stored. */
+  paint_version: number | null;
+  /** An upgrade can redraw this view now with the latest paint version at enhanced quality and store the new version. */
   upgradable: boolean;
-  /** Why it is upgradable (`paint_generation` first when both apply); null when it is not. */
+  /** Why it is upgradable (`paint_version` first when both apply); null when it is not. */
   upgrade_reason: ImageUpgradeReason | null;
   upgrade_in_progress: boolean;
   render_eta: RenderEta | null;
@@ -727,8 +727,8 @@ export interface ImageAvailabilityResponse {
     views: ImageViewAvailability[];
     /** `verified` counts the views answered with `verified: true`. */
     summary: { cached: number; verified: number; high_quality: number; upgradable: number };
-    /** The paint generation new renders and upgrades are drawn with today. */
-    latest_paint_generation: number;
+    /** The paint version new renders and upgrades are drawn with today. */
+    latest_paint_version: number;
     estimates: Record<string, RenderEta>;
     pricing?: { meter: string; image_credits: number; upgrade_credits: number };
     /** Which appearance these views are of; absent on servers that predate it. */
@@ -879,7 +879,7 @@ export interface AccountPlanInfo {
     /** Distinct vehicles over the plan's current period (`current_period_start` to `current_period_end`), set only by a written Enterprise agreement; null means no term cap. */
     vehicles_per_term?: number | null;
     /** The share of the daily render budget the account's cold renders may use per UTC day. */
-    generation_share_pct: number;
+    image_preparation_share_pct: number;
     max_keys: number;
   };
 }
@@ -1470,7 +1470,6 @@ export interface Model3d {
   vehicle: { id: VehicleId | null; make: string; model: string; year: number };
   /** A preset name, or a hex paint echoed as `#rrggbb`. */
   color: Color;
-  generator: string;
   /** Present once `status` is `ready`. */
   files: Partial<Record<Model3dFileKind, Model3dFile>> | null;
   polycount: number | null;

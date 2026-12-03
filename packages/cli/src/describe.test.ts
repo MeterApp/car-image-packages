@@ -17,7 +17,7 @@ const doc: OpenApiDocument = {
         responses: {
           "200": {
             description: "Image bytes.",
-            headers: { "X-Credits-Charged": { schema: { type: "integer", const: 1 } }, "X-Image-Source": { schema: { enum: ["cache", "generated"] } } },
+            headers: { "X-Credits-Charged": { schema: { type: "integer", const: 1 } }, "X-Image-Source": { schema: { enum: ["cache", "prepared"] } } },
             content: { "image/png": { schema: { type: "string" } }, "image/webp": { schema: { type: "string" } } },
           },
           "402": { $ref: "#/components/responses/Problem" },
@@ -89,7 +89,7 @@ describe("describe formatting", () => {
     expect(text).toContain("Auth: Bearer API key (ApiKey)");
     expect(text).toMatch(/make\s+query\s+required\s+string\s+Vehicle manufacturer/);
     expect(text).toMatch(/view\s+query\s+optional\s+enum: front\|front-3-4\|side default "front-3-4"/);
-    expect(text).toContain("headers: X-Credits-Charged (integer const 1), X-Image-Source (enum: cache|generated)");
+    expect(text).toContain("headers: X-Credits-Charged (integer const 1), X-Image-Source (enum: cache|prepared)");
     expect(text).toContain("content: image/png, image/webp");
     expect(text).toContain("402  RFC 9457 problem");
     expect(text).toContain("agent notes: Do not automatically purchase credits on 402.");

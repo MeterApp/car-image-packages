@@ -79,7 +79,6 @@ export function renderModel(io: Pick<Io, "color">, model: Model3d): string {
     ["status", progressLine(model)],
     ["vehicle", `${vehicleLabel(model)}${model.vehicle.id ? ` · ${model.vehicle.id}` : ""}`],
     ["color", model.color],
-    ["generator", model.generator],
     ["created", model.created_at],
     ["updated", model.updated_at],
   ];

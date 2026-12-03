@@ -234,7 +234,7 @@ async function reportImage(ctx: CommandContext): Promise<number> {
       throw new CliError(
         "Identify the image with --request-id, --asset-id, --vehicle, or --make, --model and --year",
         2,
-        'Example: car-image feedback report-image --request-id req_01JD7X2Q --category identity --reason "Shows the previous generation". For a vehicle the catalog lacks: --type missing_vehicle.'
+        'Example: car-image feedback report-image --request-id req_01JD7X2Q --category identity --reason "Shows the previous body style". For a vehicle the catalog lacks: --type missing_vehicle.'
       );
     }
   }
