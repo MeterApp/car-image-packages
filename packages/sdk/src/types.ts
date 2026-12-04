@@ -317,9 +317,16 @@ export const VEHICLE_ID_PATTERN = /^veh_[0-9a-hjkmnp-tv-z]{13}$/;
  * Today every market gets the default appearance, and each answer says which
  * was served ({@link Appearance}). Optional everywhere; an account may keep a
  * default (`default_market` on {@link AccountResponse}), which an explicit
- * market always overrides. It is never part of what an image is: the same
- * vehicle, color and view with and without a market is the same image and
- * the same counted vehicle image.
+ * market always overrides. It is never part of what is counted: the same
+ * vehicle, color and view with and without a market is the same counted
+ * vehicle image.
+ *
+ * Right-hand drive (beta): a market that drives on the left (`GB`, `AU`,
+ * `NZ`, `IE`, `JP` and the others; `UK` is read as `GB`) gets the same
+ * picture with the steering wheel on the car's right, from `getImage`
+ * ({@link ImageResult.drive}), `getImageUrl`, `createImageUrls` and
+ * `carImageUrl` alike: a URL made under it has the market signed into it and
+ * says `drive: "right"`.
  */
 export type Market = string;
 /** What the SDK checks before sending a market: two letters. The server checks the code is assigned. */
@@ -493,6 +500,13 @@ export interface ImageResult {
   /** Which appearance was served (`X-Vehicle-Appearance`); null or absent from servers that predate it, and on a make logo. */
   appearance?: Appearance | null;
   /**
+   * `X-Vehicle-Drive` (beta): `right; market=GB` for the right-hand-drive image a market that drives on the left
+   * chose (`right; unchanged; market=GB` for a view that looks the same either side), `default; unavailable` when it
+   * could not be prepared and the default image was served, `default; unverified` when no evidence puts the vehicle
+   * in a right-hand-drive market. Null for the default image, absent from servers that predate it.
+   */
+  drive?: string | null;
+  /**
    * `X-Image-Verified`: the UTC day (`YYYY-MM-DD`) these exact bytes were compared with the manufacturer's own material
    * for that model year and matched (`/docs/quality#verified`); null when they have not been (which does not mean wrong),
    * absent from servers that predate it.
@@ -575,6 +589,8 @@ export interface ImageUrlResponse {
     format: RequestFormat;
     /** Which appearance the URL serves; absent on servers that predate it. */
     appearance?: Appearance;
+    /** `right` when the URL serves the right-hand-drive image the request's market chose (beta); absent for the default image. */
+    drive?: "right";
   };
   /** Present when the image is not prepared yet: creating the URL queued it ({@link ImageQueue}). */
   queue?: ImageQueue;
@@ -623,6 +639,8 @@ export interface DeliveryUrl {
   vehicle: VehicleDescriptor;
   /** Which appearance the URL serves, and the market it was made for; absent on URLs made before 2026-11-12. */
   appearance?: Appearance;
+  /** `right` when the URL serves the right-hand-drive image its market chose (beta); the market is signed into the URL. Absent for the default image. */
+  drive?: "right";
   /** This URL's campaign label (its own, else the batch's), when there is one; sealed into the URL. */
   campaign?: string;
   /** How many pieces this URL will appear in (its own count, else the batch's), when there is one; its loads are logged under it. */

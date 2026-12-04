@@ -451,6 +451,7 @@ export class CarImageClient {
       requestId: response.headers.get("x-request-id"),
       vehicleId: vehicleIdHeader(response.headers),
       appearance: appearanceHeader(response.headers),
+      drive: response.headers.get("x-vehicle-drive"),
       verifiedOn: verifiedHeader(response.headers),
       campaign: campaignHeader(response.headers),
       pieces: intHeader(response.headers, "x-pieces"),

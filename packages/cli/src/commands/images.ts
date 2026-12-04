@@ -188,7 +188,8 @@ export const getCommand: CommandDefinition = {
     "  consistent (the default) keeps one apparent scale across a vehicle's views; not with --trim or --padding\n" +
     "  --shadow adds a soft ground shadow under the car, drawn from its cut-out (same image, nothing extra)\n" +
     "  --market names the market of sale (a two-letter country code such as AU), for model years that look different in different markets;\n" +
-    "  today every market gets the default appearance and the answer says which was served; the same image is counted once under any market\n" +
+    "  today every market gets the default appearance and the answer says which was served; the same image is counted once under any market.\n" +
+    "  A market that drives on the left (GB, AU, NZ, IE, JP…) gets the right-hand-drive image (beta), and so does a URL made under it\n" +
     CAMPAIGN_HELP,
   run: (ctx) => runImageCommand(ctx),
 };
@@ -264,6 +265,8 @@ async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<num
     ...(isLogo ? { notice: MAKE_LOGO_NOTICE } : { vehicle_id: image.vehicleId }),
     // Which appearance was served (X-Vehicle-Appearance), when the server says.
     ...(!isLogo && image.appearance ? { appearance: image.appearance } : {}),
+    // Which drive side was served (X-Vehicle-Drive, beta), when the server says.
+    ...(!isLogo && image.drive ? { drive: image.drive } : {}),
     // Campaign tracking: what the request recorded (X-Campaign, X-Pieces).
     ...(image.campaign ? { campaign: image.campaign } : {}),
     ...(typeof image.pieces === "number" ? { pieces: image.pieces } : {}),
