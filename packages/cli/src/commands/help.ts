@@ -25,7 +25,7 @@ export function helpText(entries: HelpEntry[], command?: string | null, more: re
   const moreLine = more.length > 0 ? `\n\nMore: ${BIN_NAME} help --all   (${more.length} more: ${more.join(", ")})` : "";
   return `${BIN_NAME} ${CLI_VERSION} — Car Image API by Meter (${PACKAGE_NAME})
 Studio-quality, transparent-background renders of any vehicle in any paint color. Plans count vehicle images (a vehicle in one color from one angle, once a month, any size); Free has 30 per account, in total.
-Also: make logos (1 credit; car-image logo), stable vehicle ids (--vehicle veh_…), free VIN decoding, and textured 3D models (100 credits each).
+Also: make logos (one vehicle image per make on a plan; car-image logo), stable vehicle ids (--vehicle veh_…), free VIN decoding, and textured 3D models in beta ($5 per vehicle and color, paid upfront; credits and plan allowances do not buy them).
 
 Usage:
   ${BIN_NAME}                      interactive onboarding (login, account, quick check)
