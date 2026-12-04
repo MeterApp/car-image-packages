@@ -343,6 +343,8 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
       },
       // Which appearance was served (X-Vehicle-Appearance), as the hosted server's result says.
       ...(image.appearance ? { appearance: image.appearance } : {}),
+      // Which drive side was served (X-Vehicle-Drive, beta), as the hosted server's result says.
+      ...(image.drive ? { drive: image.drive } : {}),
       // Campaign tracking: what the request recorded (X-Campaign, X-Pieces), as the hosted server's result says.
       ...(image.campaign ? { campaign: image.campaign } : {}),
       ...(typeof image.pieces === "number" ? { pieces: image.pieces } : {}),

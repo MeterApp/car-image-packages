@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CarImageClient } from "./client.js";
+import { canonicalSignedMessage, carImageUrl } from "./signed-url.js";
 import { CarImageError } from "./errors.js";
 
 interface Call {
@@ -818,6 +819,25 @@ describe("the market of sale", () => {
     // A server from before the header, and a value this SDK does not know, read as null.
     expect((await instance.getImage({ vehicle: "veh_395yw8tn73ff8" })).appearance).toBeNull();
     expect((await instance.getImage({ vehicle: "veh_395yw8tn73ff8" })).appearance).toBeNull();
+  });
+
+  it("reads the drive side a market chose (X-Vehicle-Drive)", async () => {
+    const { instance } = client([image({ "X-Vehicle-Drive": "right; market=AU" }), image()]);
+    expect((await instance.getImage({ vehicle: "veh_395yw8tn73ff8", view: "front", market: "AU" })).drive).toBe("right; market=AU");
+    expect((await instance.getImage({ vehicle: "veh_395yw8tn73ff8", view: "front" })).drive).toBeNull();
+  });
+
+  it("signs a market into a hosted image URL, so the right-hand-drive image is its own URL", async () => {
+    const options = { keyId: "0b7c5c1e-4f7a-4b55-9d4e-2a1f3c6d8e90", signingSecret: `imgsig_${"a".repeat(43)}` };
+    const marketed = new URL(await carImageUrl({ vehicle: "veh_395yw8tn73ff8", view: "front", market: "gb" }, options));
+    const plain = new URL(await carImageUrl({ vehicle: "veh_395yw8tn73ff8", view: "front" }, options));
+    expect(marketed.searchParams.get("market")).toBe("GB");
+    expect(plain.searchParams.has("market")).toBe(false);
+    expect(marketed.searchParams.get("sig")).not.toBe(plain.searchParams.get("sig"));
+    // The signature covers the market: the message is the path and every parameter but sig, sorted.
+    const unsigned = new URLSearchParams(marketed.search);
+    unsigned.delete("sig");
+    expect(canonicalSignedMessage(marketed.pathname, unsigned)).toContain("market=GB");
   });
 
   it("keeps the market out of the keyless URL of an image, which names the image alone", () => {

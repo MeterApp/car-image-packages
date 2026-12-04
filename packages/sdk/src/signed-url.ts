@@ -16,6 +16,11 @@ import { DEFAULT_BASE_URL, VEHICLE_ID_PATTERN, type ImageOptions, type VehicleId
  * `sig`, sorted by name and serialized by URLSearchParams, in lowercase hex.
  * Web Crypto only, so it runs in Node 20+, Bun, Deno and edge runtimes. Keep
  * the signing secret on the server: it is as good as the key for images.
+ *
+ * `market` is signed like any parameter: a market that drives on the left
+ * (`GB`, `AU`, `NZ`, `IE`, `JP`…) serves the right-hand-drive image (beta,
+ * `X-Vehicle-Drive`), and the URL is another address than the default
+ * image's. The account's default market is not read for these URLs.
  */
 
 /** An image of one catalog vehicle, by its id: signed URLs name the vehicle in the path. */
@@ -76,10 +81,10 @@ export async function carImageUrl(params: SignedImageParams, options: CarImageUr
   const vehicle = params.vehicle.trim();
   const view = params.view ?? "front-3-4";
   const format = params.format ?? "png";
-  // The same query /images/car.png reads, minus what the path names.
+  // The same query /images/car.png reads, minus what the path names. A `market` is signed with the rest:
+  // one that drives on the left (GB, AU, JP…) serves the right-hand-drive image (beta), and the server reads
+  // only the market the URL signs, never the account's default.
   const query = imageSearchParams({ ...params, vehicle });
-  // A signed image URL names one image: it reads no market (the server answers 400 to one).
-  query.delete("market");
   for (const name of ["vehicle", "view", "format"]) query.delete(name);
   query.set("k", options.keyId);
   if (options.expiresAt !== undefined) query.set("exp", String(options.expiresAt));
