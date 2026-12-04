@@ -1,5 +1,5 @@
 import { imageSearchParams } from "./params.js";
-import { DEFAULT_BASE_URL, VEHICLE_ID_PATTERN, type ImageOptions, type VehicleId } from "./types.js";
+import { DEFAULT_BASE_URL, VEHICLE_ID_PATTERN, type ImageOptions, type MarketOption, type VehicleId } from "./types.js";
 
 /**
  * Account-signed image URLs: `https://carimage.dev/i/{vehicle}/{view}.{format}?…&k=…&sig=…`.
@@ -23,8 +23,8 @@ import { DEFAULT_BASE_URL, VEHICLE_ID_PATTERN, type ImageOptions, type VehicleId
  * image's. The account's default market is not read for these URLs.
  */
 
-/** An image of one catalog vehicle, by its id: signed URLs name the vehicle in the path. */
-export type SignedImageParams = { vehicle: VehicleId } & ImageOptions;
+/** An image of one catalog vehicle, by its id: signed URLs name the vehicle in the path, and may sign a `market`. */
+export type SignedImageParams = { vehicle: VehicleId } & ImageOptions & MarketOption;
 
 export interface CarImageUrlOptions {
   /** The API key's id (a UUID, shown with the signing secret); not the key itself. */
