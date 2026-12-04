@@ -89,6 +89,15 @@ describe("main", () => {
     expect(out.join("")).toContain("car-image request list");
   });
 
+  it.each([["--help"], ["help", "--all"]])("describes the current logo and 3D billing units in %j", async (...argv) => {
+    expect(await run(argv)).toBe(0);
+    const help = out.join("");
+    expect(help).toContain("make logos (one vehicle image per make on a plan;");
+    expect(help).toContain("3D models in beta ($5 per vehicle and color, paid upfront;");
+    expect(help).toContain("credits and plan allowances do not buy them");
+    expect(help).not.toMatch(/logos \(1 credit|3D models \(100 credits/i);
+  });
+
   it("returns 2 for unknown commands and usage errors", async () => {
     expect(await run(["frobnicate"])).toBe(2);
     expect(err.join("")).toContain('Unknown command "frobnicate"');
