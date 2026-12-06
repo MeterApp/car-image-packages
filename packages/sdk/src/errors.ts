@@ -44,6 +44,8 @@ export interface QueuedImage {
   /** How long to wait before asking again: the server's `Retry-After`. */
   retryAfterSeconds: number;
   notify: QueueNotify | null;
+  /** Other views of the same vehicle prepared now and served at once in the requested color (`ready_views`); empty when none. */
+  readyViews: string[];
 }
 
 /** RFC 9457 problem details as sent by the API (`application/problem+json`). */
@@ -97,6 +99,8 @@ export interface ProblemDetails {
   eta?: QueueEta;
   queued_at?: string;
   notify?: QueueNotify;
+  /** 409 `image_queued`: other views of the same vehicle prepared now, served at once in the requested color. */
+  ready_views?: string[];
   /** Seconds to wait before retrying, where a refusal names them (also `Retry-After`). */
   retry_after_seconds?: number;
   [key: string]: unknown;
@@ -220,6 +224,7 @@ export class CarImageError extends Error {
       queuedAt: typeof this.problem?.queued_at === "string" ? this.problem.queued_at : null,
       retryAfterSeconds: fallback,
       notify: this.problem?.notify ?? null,
+      readyViews: Array.isArray(this.problem?.ready_views) ? this.problem.ready_views.filter((view): view is string => typeof view === "string") : [],
     };
   }
 

@@ -1020,10 +1020,16 @@ describe("images that are not prepared yet", () => {
     expect(error).toBeInstanceOf(CarImageError);
     expect(error.isImageQueued).toBe(true);
     expect(error.isRetryable).toBe(false);
-    expect(error.queued).toEqual({ eta, queuedAt: "2026-12-02T12:00:00Z", retryAfterSeconds: 480, notify });
+    expect(error.queued).toEqual({ eta, queuedAt: "2026-12-02T12:00:00Z", retryAfterSeconds: 480, notify, readyViews: [] });
     expect(calls).toHaveLength(1);
     // Any other error has no queue answer.
     expect(new CarImageError({ status: 409, title: "Conflict", detail: "x", problem: { code: "idempotency_conflict" } }).queued).toBeNull();
+  });
+
+  it("a queued error names the vehicle's views prepared now (ready_views), dropping anything that is not a view name", () => {
+    const error = new CarImageError({ status: 409, title: "Image is being prepared", detail: "x",
+      problem: { code: "image_queued", retry_after_seconds: 480, queued_at: "2026-12-02T12:00:00Z", eta, notify, ready_views: ["front-3-4", 7, "rear-3-4"] as unknown as string[] } });
+    expect(error.queued?.readyViews).toEqual(["front-3-4", "rear-3-4"]);
   });
 
   it("notify: \"email\" is sent in the query of an image and in the body of a signed-URL batch; anything else is refused before a request", async () => {
