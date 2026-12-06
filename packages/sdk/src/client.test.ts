@@ -1028,7 +1028,7 @@ describe("images that are not prepared yet", () => {
 
   it("a queued error names the vehicle's views prepared now (ready_views), dropping anything that is not a view name", () => {
     const error = new CarImageError({ status: 409, title: "Image is being prepared", detail: "x",
-      problem: { code: "image_queued", retry_after_seconds: 480, queued_at: "2026-12-02T12:00:00Z", eta, notify, ready_views: ["front-3-4", 7, "rear-3-4"] as unknown as string[] } });
+      problem: { code: "image_queued", ready_views: ["front-3-4", 7, "rear-3-4"] as unknown as string[] } });
     expect(error.queued?.readyViews).toEqual(["front-3-4", "rear-3-4"]);
   });
 
