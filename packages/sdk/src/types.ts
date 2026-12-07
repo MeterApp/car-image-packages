@@ -231,9 +231,9 @@ export const MIN_YEAR = 1957;
  * instead of quietly misstating what the API covers.
  */
 export const CATALOG = {
-  makes: 1_613,
-  models: 42_468,
-  modelYears: 197_850,
+  makes: 1_614,
+  models: 42_476,
+  modelYears: 197_887,
   yearFrom: MIN_YEAR,
   yearTo: 2027,
 } as const;
