@@ -466,8 +466,25 @@ export function inlineImageFormat(format: RequestFormat): Format {
   return format === "auto" ? "png" : format;
 }
 
+/**
+ * get_car_image takes every image field plus the queue's opt-in email, as
+ * `notify=email` on GET /api/v1/images/car (and `notify` on
+ * create_car_image_urls): an image that has to be queued emails the address
+ * on the account once when it is ready. Signed URL items and landmarks stay
+ * without it; the batch carries its own `notify`.
+ */
+export const carImageInputSchema = z
+  .object({
+    ...imageInputSchema.shape,
+    notify: z
+      .enum(["email"])
+      .optional()
+      .describe('"email": if the image is not prepared yet and is queued (code image_queued), email the address on the account once when it is ready. Opt-in; leave it out for no email. Only when the person asks to be told.'),
+  })
+  .refine(namesOneVehicle, ONE_VEHICLE);
+
 export const MCP_TOOL_SCHEMAS = {
-  get_car_image: imageInputSchema,
+  get_car_image: carImageInputSchema,
   get_make_logo: makeLogoInputSchema,
   create_car_image_urls: z.object({
     images: z
@@ -2018,7 +2035,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "get_car_image",
     title: "Get car image bytes",
     description:
-      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. In a terminal, use create_car_image_urls. Counts one vehicle image (vehicle, color, angle) for the month once delivered; the same image again adds nothing. Not prepared yet is not an error: it answers code image_queued with an eta and counts nothing; tell the person the time and ask again then. Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source cache|prepared, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
+      `In ChatGPT, use create_car_image_urls for the inline image card instead. In other hosts, show a vehicle in chat: returns the image as an MCP image the host displays inline with the result, and the bytes for a file. Name the vehicle, view and color in the reply; do not also mint a signed URL for the same image. In a terminal, use create_car_image_urls. Counts one vehicle image (vehicle, color, angle) for the month once delivered; the same image again adds nothing. Not prepared yet is not an error: it answers code image_queued with an eta and counts nothing; tell the person the time and ask again then, or pass notify: "email". Legacy credit-meter accounts: COSTS ${CREDITS_PER_IMAGE} CREDIT per call. Call resolve_vehicle first (or search_vehicles, or decode_vin for a VIN) and pass the id it returns as \`vehicle\`: the lookup is free, and the catalog files cars under its own names (a Mazda "MX-5 Miata" is mx-5), so a make and model typed from memory can answer 404 for a car the catalog carries. Make, model and year are for callers that already hold catalog spellings. Nine camera angles, any paint color (fifteen named presets or any hex such as #1a2b3c), any width and height up to the stored image's own size, ${STORED_SIZE_NOTE} (fit contain|cover|inside), transparent or on a solid background, optionally trimmed to the car and with a soft ground shadow (shadow: true). Returns the image (PNG/WebP/JPG; format auto delivers PNG here) plus usage metadata (credits_charged, vehicle_images used this month, or credits_remaining on the credit meter; source cache|prepared, request_id, the vehicle with its vehicle_id, verified_on: the UTC day these exact bytes were compared with the manufacturer's material for that model year and matched (verified), or null when not checked, which does not mean wrong). Use create_car_image_urls for web pages, apps, emails and documents, and in a terminal. Do not call both paid tools for one image. Optional campaign and pieces tag the call for campaign reports.`,
     inputSchema: MCP_TOOL_SCHEMAS.get_car_image,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_car_image,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
