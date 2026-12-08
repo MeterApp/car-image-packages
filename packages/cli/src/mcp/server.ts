@@ -320,7 +320,8 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
     // before anything is counted). Without one, X-Vehicle-Id names the catalog
     // vehicle served, as the hosted server's descriptor does.
     const identity = input.vehicle !== undefined ? (await client.vehicle(input.vehicle)).data : null;
-    const image = await client.getImage(params);
+    // notify: "email" travels as notify=email, the queue's opt-in email, as on REST and create_car_image_urls.
+    const image = await client.getImage(params, { notify: input.notify });
     // What the hosted server returns: the vehicle-image meter's month, or the credit meter's balance.
     const usage = {
       credits_charged: image.creditsCharged,

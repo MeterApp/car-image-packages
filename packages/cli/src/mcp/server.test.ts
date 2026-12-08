@@ -607,6 +607,33 @@ describe("stdio MCP output schemas", () => {
     expect(payloadOut.result?.structuredContent).toMatchObject({ vehicle: { format: "png" } });
   });
 
+  it("forwards get_car_image notify: \"email\" as notify=email, and sends no notify without it", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const headers = { "content-type": "image/png", "x-credits-charged": "0", "x-credits-remaining": "99", "x-image-source": "cache", "x-image-width": "256", "x-image-height": "256", etag: '"a"', "x-request-id": "req_img" };
+    const { client, calls } = clientWith([new Response(bytes, { headers }), new Response(bytes, { headers })]);
+    // A stateless transport serves one request: a fresh server and transport per call.
+    const call = async (args: Record<string, unknown>) => {
+      const server = buildStdioMcpServer(client);
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      await server.connect(transport);
+      const response = await transport.handleRequest(
+        new Request("https://stdio.test/mcp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_car_image", arguments: args } }),
+        })
+      );
+      const payload = (await response.json()) as ToolCallPayload;
+      await transport.close();
+      return payload;
+    };
+    expect((await call({ make: "Porsche", model: "911", year: 2024, notify: "email" })).result?.isError).toBeUndefined();
+    expect((await call({ make: "Porsche", model: "911", year: 2024 })).result?.isError).toBeUndefined();
+    expect(new URL(calls[0]!.url).searchParams.get("notify")).toBe("email");
+    expect(new URL(calls[1]!.url).searchParams.has("notify")).toBe(false);
+    expect(MCP_TOOLS.get_car_image.inputSchema.safeParse({ make: "Porsche", model: "911", year: 2024, notify: "sms" }).success).toBe(false);
+  });
+
   it("checks a list through POST /api/v1/vehicles/check, even one a host sent as text", async () => {
     const calls: Array<{ url: string; method: string; body: unknown }> = [];
     const answer = {
