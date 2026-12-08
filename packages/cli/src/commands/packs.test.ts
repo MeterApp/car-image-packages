@@ -69,6 +69,23 @@ describe("car-image packs", () => {
     expect(out.join("")).toContain(WAIT);
   });
 
+  it("quotes a list and says how many views the account already holds in its other packs", async () => {
+    const file = join(dir, "cars.csv");
+    await writeFile(file, "make,model,year\ntoyota,camry,2024\nhonda,civic,2023\n");
+    const held = { vehicle_id: "veh_aaaaaaaaaaaaa", make: "toyota", model: "camry", year: 2024, view: "front-3-4", pack_id: PACK, item_id: "i1", quality: "enhanced", status: "ready", meets_quality: true };
+    const { fetchImpl } = mockFetch([
+      () => Response.json({
+        data: {
+          object: "pack_quote", quality: "enhanced", unit: "image", images: 2, units: 2, images_stored: 1, images_to_draw: 1, images_to_upgrade: 0,
+          images_already_held: 1, already_held: [held], exact: true, refused: [], pack: { images: 100, units: 100, unit: "image", quality: "enhanced", price_cents: 9_900 },
+        },
+        eta: { typical_seconds: 240, per_image_seconds: 76 }, why_it_takes_time: WAIT, why_it_takes_time_url: "https://api.test/docs/packs#timing", request_id: "r",
+      }),
+    ]);
+    expect(await run(["packs", "quote", file], fetchImpl)).toBe(0);
+    expect(out.join("")).toContain("1 already held in your other packs (1 at enhanced or higher): a new pack charges them again.");
+  });
+
   it("says plainly when pack sales are paused", async () => {
     const { fetchImpl } = mockFetch([() => Response.json({ data: [], offers: [], request_id: "r" })]);
     expect(await run(["packs", "buy", "--images", "500"], fetchImpl)).not.toBe(0);
