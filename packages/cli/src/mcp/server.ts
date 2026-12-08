@@ -16,6 +16,7 @@ import {
   formatApiReference,
   imageUrlsSummary,
   imageAvailabilitySummary,
+  imageLandmarksSummary,
   withImageMarkdown,
   inlineImageFormat,
   jsonToolResult,
@@ -402,6 +403,12 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
   register("get_image_availability", async (input) => {
     const result = await client.getImageAvailability({ ...toVehicleSelector(input), view: input.view, color: input.color, ...(input.market === undefined ? {} : { market: input.market }) });
     return jsonToolResult({ ...result }, imageAvailabilitySummary(result.data));
+  });
+  register("get_image_landmarks", async (input) => {
+    // The image's own query (the schema has no campaign labels):
+    // GET /api/v1/images/landmarks reads exactly what GET /api/v1/images/car reads.
+    const result = await client.getImageLandmarks(toImageParams(input));
+    return jsonToolResult({ ...result }, imageLandmarksSummary(result.data));
   });
   register("check_vehicles", async (input) => {
     const result = await client.checkVehicles(input.vehicles, { views: input.views === true, ...(input.market === undefined ? {} : { market: input.market }) });

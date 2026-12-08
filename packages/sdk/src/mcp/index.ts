@@ -142,6 +142,7 @@ export const MCP_TOOLSETS = {
     "remove_feedback_vote",
     "comment_on_feedback",
     "list_reviews",
+    "get_image_landmarks",
     "get_make_logo",
     "create_3d_model",
     "get_3d_model",
@@ -432,6 +433,21 @@ export const makeLogoInputSchema = z.strictObject({
   format: imageInputSchema.shape.format.describe("png (default), webp, jpg or auto; auto delivers PNG inline."),
 }).refine((input) => input.padding === undefined || input.trim === true, { message: "padding requires trim: true" });
 
+/**
+ * get_image_landmarks takes exactly what get_car_image takes, less the
+ * campaign labels (nothing is counted, so there is nothing to tag): the same
+ * parameters name the same delivered image.
+ */
+const { campaign: _campaign, pieces: _pieces, ...landmarkImageFields } = imageInputSchema.shape;
+export const imageLandmarksInputSchema = z
+  .object({
+    ...landmarkImageFields,
+    format: imageInputSchema.shape.format.describe(
+      "The format of the image the coordinates are for, as get_car_image takes it: png (default), webp, jpg or auto. The points are the same in every format; image.etag is null for auto, whose encoding is negotiated per viewer."
+    ),
+  })
+  .refine(namesOneVehicle, ONE_VEHICLE);
+
 export const MAKE_LOGO_NOTICE = "Logos are third-party trademarks. They are served for referential display of the make they identify, no license is granted, and they sit outside every VehiclesDB indemnity — see the API terms.";
 
 /**
@@ -505,6 +521,7 @@ export const MCP_TOOL_SCHEMAS = {
     year: z.coerce.number().int().min(MIN_YEAR).max(2100).optional().describe("Restrict results to one model year."),
     limit: z.coerce.number().int().min(1).max(25).default(10).describe("Maximum number of results (1-25)."),
   }),
+  get_image_landmarks: imageLandmarksInputSchema,
   get_image_availability: z.object({
     ...vehicleFields,
     view: z.enum(VIEWS).optional().describe("Check one camera view; omit to check all nine views."),
@@ -1133,6 +1150,11 @@ const model3dSchema = z.looseObject({
   ready_at: z.string().nullable(),
 });
 
+/** A point in a delivered image, in pixels. */
+const landmarkPointSchema = z.looseObject({ x: z.number(), y: z.number() });
+/** Why get_image_landmarks has no wheels for an image (`WheelLandmarksUnavailableReason`). */
+const WHEEL_LANDMARKS_UNAVAILABLE_REASONS = ["not_prepared", "not_annotated", "source_changed", "unsupported_transform", "invalid_annotation"] as const;
+
 export const MCP_TOOL_OUTPUT_SCHEMAS = {
   get_make_logo: z.looseObject({
     credits_charged: z.number().nullable(), credits_remaining: z.number().nullable(),
@@ -1227,6 +1249,36 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
       summary: z.looseObject({ cached: z.number().int(), verified: z.number().int().optional(), high_quality: z.number().int(), upgradable: z.number().int() }),
       latest_paint_version: z.number().int(),
       estimates: z.record(z.string(), z.looseObject({ typical_seconds: z.number(), slow_seconds: z.number(), samples: z.number().int() })),
+    }),
+    request_id: z.string(),
+  }),
+  get_image_landmarks: z.looseObject({
+    data: z.looseObject({
+      object: z.literal("image_landmarks"),
+      vehicle: z.looseObject({ id: z.string().nullable(), make: z.string(), model: z.string(), year: z.number().int() }),
+      view: z.string(),
+      color: z.string(),
+      drive: z.enum(["default", "right"]),
+      /** The delivered image the points are for: etag is the image response's ETag for the same parameters (null for format auto, or when nothing is prepared). */
+      image: z.looseObject({ etag: z.string().nullable() }).nullable(),
+      wheels: z.discriminatedUnion("status", [
+        z.looseObject({
+          status: z.literal("available"),
+          reviewed_at: z.string(),
+          frame: z.looseObject({ width: z.number().int(), height: z.number().int() }),
+          /** Pixel centres from the top-left pixel, x right and y down; null when the point falls outside the delivered frame. */
+          items: z.array(z.looseObject({
+            id: z.string(),
+            centre: landmarkPointSchema.nullable(),
+            contact: landmarkPointSchema.nullable(),
+          })),
+        }),
+        z.looseObject({
+          status: z.literal("unavailable"),
+          reason: z.enum(WHEEL_LANDMARKS_UNAVAILABLE_REASONS),
+        }),
+      ]),
+      appearance: z.looseObject({ market: z.string().nullable(), scope: z.enum(["default", "market"]) }).optional(),
     }),
     request_id: z.string(),
   }),
@@ -1754,6 +1806,30 @@ export function imageAvailabilitySummary(data: {
   ).join("; ") + ".";
 }
 
+/** What each reason get_image_landmarks gives means, as its summary says it. */
+const LANDMARKS_UNAVAILABLE: Record<(typeof WHEEL_LANDMARKS_UNAVAILABLE_REASONS)[number], string> = {
+  not_prepared: "no stored image to serve without drawing one yet (or its right-hand-drive edit is not made yet)",
+  not_annotated: "no reviewed wheel annotation for the image served",
+  source_changed: "the image served changed since its wheels were reviewed",
+  unsupported_transform: "these layout parameters cannot be mapped",
+  invalid_annotation: "an internal data fault; offer the human report_issue with the request_id",
+};
+
+/** The one-line summary both servers put above a get_image_landmarks answer. */
+export function imageLandmarksSummary(data: {
+  view: string;
+  wheels: { status: "available"; frame: { width: number; height: number }; items: Array<{ centre: unknown; contact: unknown }> } | { status: "unavailable"; reason: string };
+}): string {
+  const head = "Free, read-only; nothing rendered, queued or counted.";
+  if (data.wheels.status === "unavailable") {
+    const why = LANDMARKS_UNAVAILABLE[data.wheels.reason as keyof typeof LANDMARKS_UNAVAILABLE] ?? data.wheels.reason;
+    return `${head} No wheel landmarks for this ${data.view} image (${data.wheels.reason}): ${why}.`;
+  }
+  const { items, frame } = data.wheels;
+  const outside = items.reduce((n, item) => n + (item.centre === null ? 1 : 0) + (item.contact === null ? 1 : 0), 0);
+  return `${head} ${items.length} reviewed wheel${items.length === 1 ? "" : "s"} in the delivered ${frame.width}x${frame.height} image, pixel centres from the top-left pixel (x right, y down)${outside ? `; ${outside} point${outside === 1 ? " falls" : "s fall"} outside the frame (null)` : ""}. get_car_image with the same parameters delivers that image.`;
+}
+
 /** What {@link checkSummary} reads: the `summary` of check_vehicles on both servers, which is `POST /api/v1/vehicles/check`'s. */
 export interface CheckSummaryInput {
   total: number;
@@ -2038,6 +2114,14 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_image_availability,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
+  get_image_landmarks: {
+    name: "get_image_landmarks",
+    title: "Get wheel positions in an image",
+    description: "Free and read-only: renders, queues and counts nothing. Takes exactly the parameters of get_car_image (vehicle id or make, model and year, view, color, market, size, width, height, fit, trim, padding, shadow, framing, background, format) and returns the reviewed wheel centres and tyre ground-contact points in pixel coordinates of the exact image those parameters deliver: wheels.status available with frame (the delivered width and height) and items [{id: visible-front or visible-rear, centre {x,y}, contact {x,y}}], pixel centres from the top-left pixel, x right and y down; a point outside the delivered frame is null, never clamped. image.etag is the ETag get_car_image answers for the same parameters (null for format auto). Otherwise wheels.status is unavailable with a reason: not_prepared (no stored image yet), not_annotated (no reviewed annotation for these bytes; only side and side-right views of a few vehicles have one today), source_changed (the image changed since review), unsupported_transform (this layout cannot be mapped) or invalid_annotation. Pass the same parameters to get_car_image to get the matching image.",
+    inputSchema: MCP_TOOL_SCHEMAS.get_image_landmarks,
+    outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_image_landmarks,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
   check_vehicles: {
     name: "check_vehicles",
     title: "Check which vehicles the catalog carries",
@@ -2312,6 +2396,17 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     returns: "200 {data:{object:'image_availability_check', images:[{index,prepared,verified,counts_image,vehicle:{id,make,model,year},view,color,appearance:{market,scope}}], summary:{items,prepared,not_prepared,verified}, allowance:{period:{month_start}, vehicle_images:{used,included,would_add,fits}}|null}, request_id}",
     errors: ["400 invalid_body or invalid_params (index)", "401", "404 vehicle_not_found (index)"],
     sdk: "client.checkAvailability([{ vehicle: 'veh_…', view: 'front', color: 'red' }], { market })",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/images/landmarks",
+    summary: "Where the reviewed wheel centres and tyre ground-contact points land in the delivered pixels of the exact image GET /api/v1/images/car serves for the same query. Read-only: renders, queues and counts nothing. Only side and side-right views of a few vehicles have reviewed annotations today; the rest answer wheels.status unavailable with a reason.",
+    auth: "bearer",
+    credits: "free (images:read)",
+    params: ["exactly the query of GET /api/v1/images/car: make, model, year | vehicle, view, color, market, size, w, h, fit, aspect_ratio, resolution, background, framing, trim, padding, shadow, format"],
+    returns: "200 {data:{object:'image_landmarks', vehicle:{id,make,model,year}, view, color, drive:'default'|'right', image:{etag}|null (etag = the image's ETag for the same query; null for format=auto), wheels:{status:'available', reviewed_at, frame:{width,height}, items:[{id:'visible-front'|'visible-rear', centre:{x,y}|null, contact:{x,y}|null}]} | {status:'unavailable', reason:'not_prepared'|'not_annotated'|'source_changed'|'unsupported_transform'|'invalid_annotation'}, appearance:{market,scope}}, request_id}; points are pixel centres from the top-left pixel (x right, y down), null outside the delivered frame",
+    errors: ["400 invalid params", "401", "403 missing images:read", "404 vehicle not in catalog or unknown vehicle id"],
+    sdk: "client.getImageLandmarks({ vehicle: 'veh_…', view: 'side', color: 'red', width: 1280, market: 'GB' })",
   },
   {
     method: "GET",
