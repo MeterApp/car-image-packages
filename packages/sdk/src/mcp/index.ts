@@ -438,7 +438,12 @@ export const makeLogoInputSchema = z.strictObject({
  * campaign labels (nothing is counted, so there is nothing to tag): the same
  * parameters name the same delivered image.
  */
-const { campaign: _campaign, pieces: _pieces, ...landmarkImageFields } = imageInputSchema.shape;
+function withoutFields<T extends object, K extends keyof T>(fields: T, keys: readonly K[]): Omit<T, K> {
+  const kept: Partial<T> = { ...fields };
+  for (const key of keys) delete kept[key];
+  return kept as Omit<T, K>;
+}
+const landmarkImageFields = withoutFields(imageInputSchema.shape, ["campaign", "pieces"]);
 export const imageLandmarksInputSchema = z
   .object({
     ...landmarkImageFields,
