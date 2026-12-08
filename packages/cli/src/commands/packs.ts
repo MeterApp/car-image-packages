@@ -77,6 +77,7 @@ export const packsCommand: CommandDefinition = {
         if (io.json) return asJson(result);
         const { data, eta } = result;
         io.stdout(`${data.images} images at ${data.quality}: ${data.images_stored} stored (ready in seconds), ${data.images_to_draw} to draw, ${data.images_to_upgrade} to upgrade.\n`);
+        if ((data.already_held ?? []).length > 0) io.stdout(`${data.already_held.length} already held in your other packs (${data.images_already_held} at ${data.quality} or higher): a new pack charges them again. See --json for which.\n`);
         io.stdout(`About ${minutes(eta.typical_seconds)}${data.exact ? "" : " (estimated from the first views)"}. ${result.why_it_takes_time}\n`);
         if (data.pack) io.stdout(`Smallest pack that holds them: ${data.pack.images} ${data.pack.quality} images, $${(data.pack.price_cents / 100).toLocaleString("en-US")}.\n`);
         printRefused(ctx, data.refused);
@@ -95,6 +96,7 @@ export const packsCommand: CommandDefinition = {
         if (!flagBoolean(ctx.args.flags, "wait")) {
           if (io.json) return asJson(created);
           io.stdout(`Batch ${created.data.id}: ${created.data.items} images, ${created.data.images_charged} taken from the pack (${created.data.pack.images_remaining} left).\n`);
+          if ((created.data.already_held ?? []).length > 0) io.stdout(`${created.data.already_held.length} of them were already held in your other packs (see --json).\n`);
           io.stdout(`About ${minutes(created.eta.typical_seconds)}. ${created.why_it_takes_time}\n`);
           io.stdout(`Follow it: car-image packs status ${packId} ${created.data.id} --wait\n`);
           return 0;

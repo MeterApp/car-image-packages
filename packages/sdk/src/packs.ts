@@ -211,6 +211,23 @@ export interface PackItem {
   ready_at: string | null;
 }
 
+/** A vehicle view the account already holds in one of its packs: a new pack charges it again. */
+export interface PackHeldView {
+  vehicle_id: string;
+  make: string;
+  model: string;
+  year: number;
+  view: string;
+  /** The pack that holds it. */
+  pack_id: string;
+  /** The pack item that holds it; its image is in that pack's manifest. */
+  item_id: string;
+  quality: PackQuality;
+  status: "queued" | "rendering" | "upgrading" | "ready";
+  /** Held at the asked quality or higher. */
+  meets_quality: boolean;
+}
+
 export interface PackRefusedEntry {
   index: number;
   ref?: string | number;
@@ -232,6 +249,10 @@ export interface PackQuoteResponse extends PackWaitFields {
     images_stored: number;
     images_to_draw: number;
     images_to_upgrade: number;
+    /** Views of the list held at this quality or higher in one of the account's packs. */
+    images_already_held: number;
+    /** Views of the list the account already holds in one of its packs; leave them out to avoid paying for them twice. */
+    already_held: PackHeldView[];
     exact: boolean;
     refused: PackRefusedEntry[];
     pack: { images: number; units: number; unit: PackUnit; quality: PackQuality; price_cents: number } | null;
@@ -246,7 +267,13 @@ export interface PackResponse {
 }
 
 export interface CreatedPackBatchResponse extends PackWaitFields {
-  data: { id: string; object: "pack_batch"; status: "queued"; quality: PackQuality; items: number; images_charged: number; pack: ImagePack };
+  data: { id: string; object: "pack_batch"; status: "queued"; quality: PackQuality; items: number; images_charged: number;
+    /** Held at this quality or higher in another of the account's packs (charged in this batch too). */
+    images_already_held: number;
+    /** Views of the batch the account already holds in another of its packs; batches do not skip them. */
+    already_held: PackHeldView[];
+    pack: ImagePack;
+  };
   /** Present when allowPartial is true. Indexes and refs refer to the input list. */
   refused?: PackRefusedEntry[];
   eta: PackEta;
