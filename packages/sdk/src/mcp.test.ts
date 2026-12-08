@@ -19,6 +19,7 @@ import {
   checkSummary,
   formatApiReference,
   imageInputSchema,
+  imageLandmarksSummary,
   model3dSummary,
   imageUrlsSummary,
   withImageMarkdown,
@@ -41,7 +42,7 @@ import {
 import { IDEMPOTENCY_KEY_PATTERN, IMAGE_QUERY_ALIASES, MAX_CHECK_VIEWS_VEHICLES } from "./types.js";
 
 describe("MCP tool definitions", () => {
-  it("exposes all 42 tools with agent-grade descriptions", () => {
+  it("exposes all 43 tools with agent-grade descriptions", () => {
     expect(Object.keys(MCP_TOOLS).sort()).toEqual(
       [
         "create_car_image_urls",
@@ -58,6 +59,7 @@ describe("MCP tool definitions", () => {
         "decode_vin",
         "check_vehicles",
       "get_image_availability",
+        "get_image_landmarks",
         "create_3d_model",
         "get_3d_model",
         "publish_3d_model",
@@ -505,6 +507,7 @@ describe("MCP tool definitions", () => {
       "remove_feedback_vote",
       "comment_on_feedback",
       "list_reviews",
+      "get_image_landmarks",
       "get_make_logo",
       "create_3d_model",
       "get_3d_model",
@@ -961,6 +964,33 @@ it("advertises free availability with a required vehicle selector and optional v
   expect(schema.safeParse({ vehicle: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }).success).toBe(false);
   expect(schema.safeParse({ vehicle: "veh_78qtwrgh37bkr", view: "unknown" }).success).toBe(false);
   expect(MCP_TOOLS.get_image_availability.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
+});
+
+it("advertises free wheel landmarks with get_car_image's parameters, less the campaign labels", () => {
+  const tool = MCP_TOOLS.get_image_landmarks;
+  expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
+  expect(tool.description).toMatch(/^Free and read-only/);
+  expect(tool.description).toContain("Pass the same parameters to get_car_image");
+  const image = Object.keys(imageInputSchema.shape).filter((key) => key !== "campaign" && key !== "pieces");
+  expect(Object.keys(tool.inputSchema.shape).sort()).toEqual(image.sort());
+  expect(tool.inputSchema.parse({ vehicle: "veh_78qtwrgh37bkr", view: "side", width: "1280" })).toMatchObject({ view: "side", color: "silver", format: "png", width: 1280 });
+  expect(tool.inputSchema.safeParse({}).success).toBe(false);
+  expect(tool.inputSchema.safeParse({ vehicle: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }).success).toBe(false);
+  expect(tool.inputSchema.parse({ vehicle: "veh_78qtwrgh37bkr", campaign: "x" })).not.toHaveProperty("campaign");
+  expect(formatApiReference("landmarks")).toContain("GET /api/v1/images/landmarks");
+});
+
+it("validates both landmark answers and sums them up", () => {
+  const base = { object: "image_landmarks", vehicle: { id: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }, view: "side", color: "red", drive: "default" };
+  const available = { data: { ...base, image: { etag: '"a"' }, wheels: { status: "available", reviewed_at: "2026-12-01T00:00:00Z", frame: { width: 1024, height: 576 }, items: [{ id: "visible-front", centre: { x: 800.5, y: 400 }, contact: { x: 800.5, y: 470 } }, { id: "visible-rear", centre: { x: 200, y: 400 }, contact: null }] } }, request_id: "r" };
+  const unavailable = { data: { ...base, image: null, wheels: { status: "unavailable", reason: "not_annotated" } }, request_id: "r" };
+  const schema = MCP_TOOL_OUTPUT_SCHEMAS.get_image_landmarks;
+  expect(schema.safeParse(available).success).toBe(true);
+  expect(schema.safeParse(unavailable).success).toBe(true);
+  expect(schema.safeParse({ ...unavailable, data: { ...unavailable.data, wheels: { status: "unavailable", reason: "other" } } }).success).toBe(false);
+  expect(imageLandmarksSummary(available.data as never)).toContain("2 reviewed wheels in the delivered 1024x576 image");
+  expect(imageLandmarksSummary(available.data as never)).toContain("1 point falls outside the frame (null)");
+  expect(imageLandmarksSummary(unavailable.data as never)).toContain("No wheel landmarks for this side image (not_annotated)");
 });
 
 it("marks editing a public review as replacing previous content", () => {

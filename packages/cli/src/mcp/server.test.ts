@@ -944,6 +944,36 @@ describe("stdio make logo tool", () => {
 });
 
 
+it("reads wheel landmarks through GET /api/v1/images/landmarks with the image's own query", async () => {
+  const answer = {
+    data: {
+      object: "image_landmarks",
+      vehicle: { id: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 },
+      view: "side-right", color: "red", drive: "right",
+      image: { etag: '"img"' },
+      wheels: { status: "available", reviewed_at: "2026-12-01T00:00:00.000Z", frame: { width: 1280, height: 720 }, items: [{ id: "visible-front", centre: { x: 220.5, y: 530 }, contact: { x: 220.5, y: 604 } }, { id: "visible-rear", centre: { x: 1061, y: 530 }, contact: { x: 1061, y: 604 } }] },
+      appearance: { market: "GB", scope: "default" },
+    },
+    request_id: "landmarks",
+  };
+  const calls: Array<{ url: string; method: string; body: unknown; headers?: Headers }> = [];
+  const payload = await toolCallPayload([Response.json(answer)], "get_image_landmarks", { vehicle: "veh_78qtwrgh37bkr", view: "side-right", color: "red", width: 1280, height: 720, fit: "cover", shadow: true, format: "webp", market: "GB" }, calls);
+  expect(payload.result?.isError).not.toBe(true);
+  expect(payload.result?.structuredContent).toMatchObject(answer);
+  expect(payload.result?.structuredContent?.summary).toContain("2 reviewed wheels in the delivered 1280x720 image");
+  expect(calls).toEqual([{ url: "https://api.test/api/v1/images/landmarks?vehicle=veh_78qtwrgh37bkr&view=side-right&color=red&w=1280&h=720&fit=cover&shadow=1&format=webp&market=GB", method: "GET", body: undefined, headers: expect.any(Headers) }]);
+  expect(calls[0]?.headers?.get("authorization")).toMatch(/^Bearer /);
+});
+
+it("answers an unannotated image's landmarks as unavailable with its reason", async () => {
+  const answer = { data: { object: "image_landmarks", vehicle: { id: "veh_78qtwrgh37bkr", make: "porsche", model: "911", year: 2024 }, view: "front-3-4", color: "silver", drive: "default", image: null, wheels: { status: "unavailable", reason: "not_annotated" } }, request_id: "landmarks_2" };
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  const payload = await toolCallPayload([Response.json(answer)], "get_image_landmarks", { vehicle: "veh_78qtwrgh37bkr" }, calls);
+  expect(payload.result?.isError).not.toBe(true);
+  expect(payload.result?.structuredContent?.summary).toContain("(not_annotated)");
+  expect(calls[0]?.url).toBe("https://api.test/api/v1/images/landmarks?vehicle=veh_78qtwrgh37bkr&view=front-3-4&color=silver&format=png");
+});
+
 it.each(["standard", "enhanced", "premium", null])("checks cached quality %s through GET only", async (quality) => {
   const cached = quality !== null;
   const view = { view: "side", cached, quality, paint_version: cached ? 2 : null, upgradable: quality === "standard", upgrade_reason: quality === "standard" ? "quality" : null, upgrade_in_progress: false, render_eta: cached ? null : { typical_seconds: 15, slow_seconds: 25, samples: 20 }, upgrade_eta: null };

@@ -31,6 +31,7 @@ import {
   type AvailabilityCheckResponse,
   type ImageAvailabilityParams,
   type ImageAvailabilityResponse,
+  type ImageLandmarksResponse,
   type ImageUsage,
   type CreateModel3dOptions,
   type CreateModel3dResponse,
@@ -633,6 +634,23 @@ export class CarImageClient {
     const query = imageSearchParams(params);
     const response = await this.send(`/api/v1/images/availability?${query}`, options);
     return this.json<ImageAvailabilityResponse>(response);
+  }
+
+  /**
+   * GET /api/v1/images/landmarks — free and read-only (renders, queues and
+   * counts nothing). Takes exactly the parameters of {@link getImage} and says
+   * where the reviewed wheel centres and tyre ground-contact points land in
+   * the delivered pixels of that exact image (`data.image.etag` is the image
+   * response's ETag for the same parameters). Points are pixel centres from
+   * the top-left pixel, x right and y down; a point outside the delivered
+   * frame is null, never clamped. `data.wheels.status` is `unavailable`, with
+   * a `reason`, when there is no reviewed annotation for those bytes (today
+   * only the side and side-right views of a few vehicles have one).
+   */
+  async getImageLandmarks(params: ImageParams, options: RequestOptions = {}): Promise<ImageLandmarksResponse> {
+    const query = imageSearchParams(params);
+    const response = await this.send(`/api/v1/images/landmarks?${query}`, options);
+    return this.json<ImageLandmarksResponse>(response);
   }
 
   /**

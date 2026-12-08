@@ -604,6 +604,49 @@ describe("CarImageClient", () => {
     expect(calls.every((call) => (call.init.method ?? "GET") === "GET")).toBe(true);
   });
 
+  it("reads an image's wheel landmarks for free with the image request's exact query", async () => {
+    const available = {
+      data: {
+        object: "image_landmarks",
+        vehicle: { id: "veh_395yw8tn73ff8", make: "porsche", model: "911", year: 2024 },
+        view: "side",
+        color: "red",
+        drive: "right",
+        image: { etag: '"img-1"' },
+        wheels: {
+          status: "available",
+          reviewed_at: "2026-12-01T00:00:00.000Z",
+          frame: { width: 1280, height: 720 },
+          items: [
+            { id: "visible-front", centre: { x: 1001.5, y: 540 }, contact: { x: 1001.5, y: 611 } },
+            { id: "visible-rear", centre: null, contact: null },
+          ],
+        },
+        appearance: { market: "GB", scope: "default" },
+      },
+      request_id: "landmarks",
+    };
+    const unavailable = { data: { ...available.data, view: "front", drive: "default", image: null, wheels: { status: "unavailable", reason: "not_annotated" } }, request_id: "landmarks_2" };
+    const { instance, calls } = client([Response.json(available), Response.json(unavailable), problem(404, "Vehicle not found", "no match", { code: "vehicle_not_found" })]);
+    const params = { vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", width: 1280, height: 720, fit: "cover", trim: true, padding: 4, shadow: true, format: "webp", market: "gb" } as const;
+    const answer = await instance.getImageLandmarks(params);
+    expect(answer).toEqual(available);
+    if (answer.data.wheels.status === "available") expect(answer.data.wheels.items[0]?.centre).toEqual({ x: 1001.5, y: 540 });
+    // The same query the image itself is asked for with, on the landmarks path.
+    const image = new URL("https://api.example.test/api/v1/images/car");
+    image.search = new URLSearchParams({ vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", w: "1280", h: "720", fit: "cover", trim: "1", padding: "4", shadow: "1", format: "webp", market: "GB" }).toString();
+    expect(calls[0]?.url).toBe(`https://api.example.test/api/v1/images/landmarks${image.search}`);
+    expect(calls[0]?.headers.get("authorization")).toBe("Bearer cimg_testkey_0123456789abcdef0123456789abc");
+    const missing = await instance.getImageLandmarks({ make: "Porsche", model: "911", year: 2024, view: "front" });
+    expect(missing.data.wheels).toEqual({ status: "unavailable", reason: "not_annotated" });
+    expect(calls[1]?.url).toBe("https://api.example.test/api/v1/images/landmarks?make=Porsche&model=911&year=2024&view=front");
+    expect(calls.every((call) => (call.init.method ?? "GET") === "GET")).toBe(true);
+    await expect(instance.getImageLandmarks({ vehicle: "veh_395yw8tn73ff8" })).rejects.toMatchObject({ status: 404 });
+    // Refused before any call, as getImage refuses it.
+    await expect(instance.getImageLandmarks({ vehicle: "veh_395yw8tn73ff8", framing: "tight", trim: true })).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(3);
+  });
+
   it("checks availability for free and reads the vehicle-image meter's headers", async () => {
     const answer = { data: { object: "image_availability_check", images: [{ index: 0, prepared: false, counts_image: true, vehicle: { id: "veh_395yw8tn73ff8", make: "porsche", model: "911", year: 2024 }, view: "front", color: "red" }], summary: { items: 1, prepared: 0, not_prepared: 1 }, allowance: { period: { month_start: "2026-10-01T00:00:00.000Z" }, vehicle_images: { used: 4, included: 100, would_add: 1, fits: true } } }, request_id: "r" };
     const { instance, calls } = client([

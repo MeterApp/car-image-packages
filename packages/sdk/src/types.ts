@@ -755,6 +755,57 @@ export interface ImageAvailabilityResponse {
   request_id: string;
 }
 
+/**
+ * A point in the delivered image, in pixels: the centre of the top-left
+ * pixel is the origin, x grows to the right and y downwards.
+ */
+export type ImageLandmarkPoint = { x: number; y: number };
+/**
+ * Why an image has no wheel landmarks: `not_prepared` (no stored image to
+ * serve without drawing, or its right-hand-drive edit is not made yet),
+ * `not_annotated` (no reviewed wheel annotation for the served bytes),
+ * `source_changed` (the served bytes changed since the review),
+ * `unsupported_transform` (this layout cannot be mapped) or
+ * `invalid_annotation` (an internal data fault).
+ */
+export type WheelLandmarksUnavailableReason = "not_prepared" | "not_annotated" | "source_changed" | "unsupported_transform" | "invalid_annotation";
+/**
+ * One reviewed wheel. A point that falls outside the delivered frame (cropped
+ * or clipped by the requested layout) is null, never clamped to the edge.
+ */
+export interface WheelLandmark {
+  /** Which wheel: `visible-front` or `visible-rear` today. */
+  id: string;
+  /** The wheel centre. */
+  centre: ImageLandmarkPoint | null;
+  /** Where the tyre meets the ground. */
+  contact: ImageLandmarkPoint | null;
+}
+/** The reviewed wheels of an image, or why there are none. */
+export type WheelLandmarks =
+  | { status: "available"; reviewed_at: string; frame: { width: number; height: number }; items: WheelLandmark[] }
+  | { status: "unavailable"; reason: WheelLandmarksUnavailableReason };
+/**
+ * GET /api/v1/images/landmarks: free and read-only. Where the reviewed wheel
+ * centres and tyre ground-contact points land in the delivered pixels of the
+ * exact image the same parameters get from `GET /api/v1/images/car`.
+ */
+export interface ImageLandmarksResponse {
+  data: {
+    object: "image_landmarks";
+    vehicle: { id: VehicleId | null; make: string; model: string; year: number };
+    view: string;
+    color: Color;
+    drive: "default" | "right";
+    /** The delivered image these coordinates are for; etag equals the image response's ETag for the same parameters (null for format=auto, whose encoding is negotiated, or when nothing is prepared). */
+    image: { etag: string | null } | null;
+    wheels: WheelLandmarks;
+    /** Which appearance the image is of; absent on servers that predate it. */
+    appearance?: Appearance;
+  };
+  request_id: string;
+}
+
 /** One answer of {@link CarImageClient.checkAvailability}, in the order the images were sent. */
 export interface AvailabilityCheckItem {
   index: number;
