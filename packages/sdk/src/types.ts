@@ -214,7 +214,7 @@ export type Resolution = keyof typeof RESOLUTIONS;
  * larger `width` or `height` to the stored image's own size rather than refusing it.
  */
 export const MAX_DIMENSION = 2560;
-export const MIN_YEAR = 1957;
+export const MIN_YEAR = 1953;
 
 /**
  * Headline catalog figures from `@meterapp/vehicle-db`, quoted in the MCP
@@ -232,8 +232,8 @@ export const MIN_YEAR = 1957;
  */
 export const CATALOG = {
   makes: 1_614,
-  models: 42_638,
-  modelYears: 198_838,
+  models: 42_660,
+  modelYears: 199_056,
   yearFrom: MIN_YEAR,
   yearTo: 2027,
 } as const;
