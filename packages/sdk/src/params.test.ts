@@ -10,6 +10,15 @@ describe("params", () => {
     expect(() => normalizeYear(2024.5)).toThrow(TypeError);
   });
 
+  it("sends the kind of vehicle meant, in the query and the body, and only when given", () => {
+    const params = { make: "honda", model: "cb650r", year: 2022, vehicleType: "motorcycle" as const };
+    expect(imageSearchParams(params).toString()).toBe("make=honda&model=cb650r&year=2022&vehicle_type=motorcycle");
+    expect(imageRequestBody(params)).toEqual({ make: "honda", model: "cb650r", year: 2022, vehicle_type: "motorcycle" });
+    expect(imageSearchParams({ vehicle: "veh_395yw8tn73ff8" }).has("vehicle_type")).toBe(false);
+    expect(imageRequestBody({ vehicle: "veh_395yw8tn73ff8" })).not.toHaveProperty("vehicle_type");
+    expect(() => imageSearchParams({ ...params, vehicleType: "car" as never })).toThrow(/passenger-car, mpv, truck, motorcycle/);
+  });
+
   it("sends the market of sale in upper case, in the query and the body, and only when given", () => {
     expect(normalizeMarket("au")).toBe("AU");
     expect(normalizeMarket(" Gb ")).toBe("GB");

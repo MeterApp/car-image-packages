@@ -10,6 +10,7 @@ import {
   MAX_PIECES,
   RESOLUTIONS,
   SIZES,
+  VEHICLE_TYPES,
   VIEW_ALIASES,
   VIEWS,
   type CampaignTags,
@@ -148,6 +149,9 @@ export function assertImageParams(params: ImageParams): void {
     throw new TypeError("background must be a color such as #f4f4f4, white, whitesmoke or transparent");
   }
   if (params.market !== undefined) normalizeMarket(params.market);
+  if (params.vehicleType !== undefined && !(VEHICLE_TYPES as readonly string[]).includes(params.vehicleType)) {
+    throw new RangeError(`Invalid vehicleType ${String(params.vehicleType)}: expected one of ${VEHICLE_TYPES.join(", ")}`);
+  }
 }
 
 /**
@@ -246,6 +250,7 @@ export function imageSearchParams(params: ImageParams): URLSearchParams {
   if (params.shadow) search.set("shadow", "1");
   if (params.format) search.set("format", params.format);
   if (params.market !== undefined) search.set("market", normalizeMarket(params.market));
+  if (params.vehicleType !== undefined) search.set("vehicle_type", params.vehicleType);
   return search;
 }
 
@@ -269,6 +274,7 @@ export function imageRequestBody(params: ImageParams): ImageRequestBody {
   if (params.shadow) body.shadow = true;
   if (params.format) body.format = params.format;
   if (params.market !== undefined) body.market = normalizeMarket(params.market);
+  if (params.vehicleType !== undefined) body.vehicle_type = params.vehicleType;
   return body;
 }
 
