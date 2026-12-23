@@ -257,7 +257,7 @@ function queueNotify(notify: unknown): QueueNotifyOption {
 
 /** How `waitForImage` waits. */
 export interface WaitForImageOptions extends RequestOptions, ImageQueueOptions {
-  /** Give up after this long; default 45 minutes. A queued image is typically ready in about 8 minutes, a vehicle's first images later. */
+  /** Give up after this long; default 45 minutes. The answer's `eta` says when to expect the image; many take longer than this, so keep the request and ask again later. */
   timeoutMs?: number;
   /** The longest pause between two asks; default 2 minutes. The server's `Retry-After` is used when it is shorter. */
   maxIntervalMs?: number;
