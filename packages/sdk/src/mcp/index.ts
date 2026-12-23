@@ -2025,7 +2025,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_make_logo: {
     name: "get_make_logo",
     title: "Get make logo",
-    description: `Get a transparent catalog make logo. COSTS 1 CREDIT per successful delivery, including cache hits; failures refund. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Inspect the logo before use. ${MAKE_LOGO_NOTICE}`,
+    description: `Get a transparent catalog make logo. A logo COUNTS AS ONE VEHICLE IMAGE on the account's plan, the same as one vehicle in one color from one view: counted once per make, then delivered as often as wanted at any size, and not counted when the delivery fails. Past the plan's allowance it answers 402 like any image. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Inspect the logo before use. ${MAKE_LOGO_NOTICE}`,
     inputSchema: MCP_TOOL_SCHEMAS.get_make_logo,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_make_logo,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
