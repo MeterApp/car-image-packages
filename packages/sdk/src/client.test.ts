@@ -162,6 +162,32 @@ describe("CarImageClient", () => {
     });
   });
 
+  it("createHostedUrls splits a long list, keeps the order and names a bad image by its place in the list", async () => {
+    const page = (count: number, from: number) => () => new Response(JSON.stringify({
+      data: Array.from({ length: count }, (_, n) => ({ url: `https://cdn.test/${from + n}`, expires_at: null })), key_id: "k", billing: {}, request_id: `r${from}`,
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const images = Array.from({ length: 130 }, () => ({ vehicle: "veh_395yw8tn73ff8", width: 800, height: 600, trim: true, format: "auto" as const }));
+    const good = mockFetch([page(100, 0), page(30, 100)]);
+    const instance = new CarImageClient({ apiKey: "cimg_x", fetch: good.fetchImpl });
+    const result = await instance.createHostedUrls(images, { market: "gb" });
+    expect(good.calls.map((call) => (call.body as { images: unknown[] }).images.length)).toEqual([100, 30]);
+    expect(good.calls[0].url).toMatch(/\/api\/v1\/hosted-urls$/);
+    expect(good.calls[0].body).toMatchObject({ market: "GB" });
+    expect(result.data).toHaveLength(130);
+    expect(result.data[129].url).toBe("https://cdn.test/129");
+
+    const bad = mockFetch([page(100, 0), problem(404, "Vehicle not found", "no such id", { index: 4 })]);
+    await expect(new CarImageClient({ apiKey: "cimg_x", fetch: bad.fetchImpl }).createHostedUrls(images)).rejects.toMatchObject({ status: 404, problem: { index: 104 } });
+  });
+
+  it("createHostedUrls checks every image before it sends one", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const instance = new CarImageClient({ apiKey: "cimg_x", fetch: fetchImpl });
+    await expect(instance.createHostedUrls([{ vehicle: "veh_395yw8tn73ff8" }, { vehicle: "veh_395yw8tn73ff8", color: "Race Red" }])).rejects.toThrow(/^images\[1\]: Invalid color "Race Red".*paintColor/);
+    await expect(instance.createHostedUrls([])).rejects.toThrow(RangeError);
+    expect(calls).toHaveLength(0);
+  });
+
   it("createImageUrls sends an Idempotency-Key, generated or given, and retries the POST under it", async () => {
     const { instance, calls } = client([Response.json({ data: [], billing: { charged_on: "creation", credits_charged: 1, credits_remaining: 90 }, request_id: "r" }, { status: 201 }), Response.json({ data: [], billing: { charged_on: "creation", credits_charged: 1, credits_remaining: 90 }, request_id: "r" }, { status: 201 })]);
     await instance.createImageUrls({ make: "Porsche", model: "911", year: 2024 });

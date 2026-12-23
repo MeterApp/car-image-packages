@@ -86,7 +86,7 @@ export function colorParam(color: Color): string {
 
 function assertColor(color: unknown): void {
   if (!isColor(color)) {
-    throw new TypeError(`Invalid color "${String(color)}": expected one of ${COLORS.join(", ")}, a CSS color name such as navy, or a hex paint such as #1a2b3c`);
+    throw new TypeError(`Invalid color "${String(color)}": expected one of ${COLORS.join(", ")}, a CSS color name such as navy, or a hex paint such as #1a2b3c. For a manufacturer's paint name such as "Race Red", send paintColor(name)`);
   }
 }
 

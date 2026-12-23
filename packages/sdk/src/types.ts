@@ -290,7 +290,7 @@ export const CREDITS_PER_UPGRADE = 20;
 /** How an account's images are metered: per vehicle image (current plans), or one credit per delivery (accounts that paid before 2026-10-25, until their cutover). */
 export type ImageMeter = "vehicle_images" | "credits";
 
-/** A 3D model costs this many credits; `list3dModels()` reports the live figure. */
+/** @deprecated Credits do not buy a 3D model: it is $5 per vehicle and color, paid upfront (`checkout_url` on the 402). */
 export const CREDITS_PER_3D_MODEL = 100;
 
 export type Make = string;
@@ -472,7 +472,7 @@ export interface CampaignTags {
 /** An image request with its campaign tracking labels: what `getImage`, `getImageUrl` and each image of `createImageUrls` take. */
 export type TaggedImageParams = ImageParams & CampaignTags;
 
-/** A catalog make logo: 1 credit per delivery; trademarks are not licensed. */
+/** A catalog make logo: counts as one vehicle image, once per make; trademarks are not licensed. */
 export type MakeLogoParams = { make: Make } & Omit<ImageOptions, "view" | "color" | "shadow" | "framing">;
 
 /** JSON image object accepted by POST endpoints (`image-urls`, `feedback`). */
@@ -724,6 +724,36 @@ export interface CreateImageUrlsResponse {
    * minted the first time and nothing was billed again.
    */
   idempotent_replayed?: boolean;
+}
+
+/** The most images one `POST /api/v1/hosted-urls` takes; `createHostedUrls` splits longer lists. */
+export const MAX_HOSTED_URLS = 100;
+
+/** Options for `createHostedUrls`. */
+export interface CreateHostedUrlsOptions {
+  /** The market of sale for every image that names none of its own ({@link Market}). */
+  market?: Market;
+  /** When the URLs stop serving. Omit it: a hosted URL never expires. */
+  expiresAt?: Date;
+}
+
+/** One hosted URL: store `url` with the vehicle and put it in an `<img>`. */
+export interface HostedUrl {
+  url: string;
+  /** Null: it never expires. An ISO time when `expiresAt` was sent. */
+  expires_at: string | null;
+  vehicle: VehicleDescriptor;
+  format: RequestFormat;
+}
+
+export interface CreateHostedUrlsResponse {
+  /** One per image, in request order. */
+  data: HostedUrl[];
+  /** The API key that signed them: revoking it, or its signing secret, ends the URLs. */
+  key_id: string;
+  billing: { charged_on: "first_load_each_month"; unit: string; per_image: number };
+  /** Of the last request, when a long list took several. */
+  request_id: string;
 }
 
 /** Free, read-only availability of one vehicle, optionally narrowed to a view and paint. */

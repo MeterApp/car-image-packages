@@ -35,6 +35,7 @@ export const BOOLEAN_FLAGS = new Set([
   "color-output",
   "force",
   "renew",
+  "hosted",
   "shadow",
   "trim",
   "wait",

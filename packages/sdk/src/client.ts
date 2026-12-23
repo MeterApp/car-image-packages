@@ -13,6 +13,7 @@ import {
   DEFAULT_BASE_URL,
   MAX_CHECK_VEHICLES,
   MAX_CHECK_VIEWS_VEHICLES,
+  MAX_HOSTED_URLS,
   MODEL_3D_FILE_KINDS,
   REFERRAL_SOURCES,
   VEHICLE_ID_PATTERN,
@@ -26,6 +27,8 @@ import {
   type BuildingResponse,
   type PlanCheckoutResponse,
   type PlanInterval,
+  type CreateHostedUrlsOptions,
+  type CreateHostedUrlsResponse,
   type CreateImageUrlsOptions,
   type CreateImageUrlsResponse,
   type AvailabilityCheckResponse,
@@ -494,7 +497,7 @@ export class CarImageClient {
     }
   }
 
-  /** GET /api/v1/images/logo — 1 credit. Third-party trademarks; no license granted. */
+  /** GET /api/v1/images/logo — counts as one vehicle image, once per make. Third-party trademarks; no license granted. */
   async getMakeLogo(params: MakeLogoParams, options: RequestOptions = {}): Promise<ImageResult> {
     const response = await this.send(`/api/v1/images/logo?${makeLogoSearchParams(params)}`, {
       ...options,
@@ -627,6 +630,54 @@ export class CarImageClient {
     // (a batch script, the stdio MCP server) can tell a retry from a mint.
     if (response.headers.get("idempotent-replayed") === "true") result.idempotent_replayed = true;
     return result;
+  }
+
+  /**
+   * POST /api/v1/hosted-urls — free. One URL per image to store with the
+   * vehicle and put in an `<img>`: it never expires, holds no key and loads
+   * from the CDN, and asking again returns the same URL. Takes any number of
+   * images, {@link MAX_HOSTED_URLS} a request. Each image counts once a month,
+   * the first time it loads.
+   *
+   * A view that is not prepared yet answers 409 on its first load, which an
+   * `<img>` shows as broken: ask {@link checkAvailability} which are, and give
+   * the page a placeholder until then.
+   */
+  async createHostedUrls(images: ImageParams | ImageParams[], options: CreateHostedUrlsOptions & RequestOptions = {}): Promise<CreateHostedUrlsResponse> {
+    const list = Array.isArray(images) ? images : [images];
+    if (list.length === 0) throw new RangeError("createHostedUrls needs at least one image");
+    const { market, expiresAt, ...request } = options;
+    const shared: Record<string, unknown> = {};
+    if (market !== undefined) shared.market = normalizeMarket(market);
+    if (expiresAt !== undefined) {
+      const seconds = Math.floor(expiresAt.getTime() / 1000);
+      if (!Number.isFinite(seconds)) throw new RangeError("expiresAt must be a valid Date");
+      shared.expires_at = seconds;
+    }
+    // Read every image before the first request, so a bad one late in a long list costs nothing.
+    const bodies = list.map((image, index) => {
+      try {
+        return imageRequestBody(image);
+      } catch (error) {
+        if (error instanceof Error) error.message = `images[${index}]: ${error.message}`;
+        throw error;
+      }
+    });
+    const data: CreateHostedUrlsResponse["data"] = [];
+    let last: CreateHostedUrlsResponse | null = null;
+    for (let start = 0; start < bodies.length; start += MAX_HOSTED_URLS) {
+      const body = JSON.stringify({ images: bodies.slice(start, start + MAX_HOSTED_URLS), ...shared });
+      try {
+        // The same image always gets the same URL, so a dropped connection is safe to retry.
+        last = await this.json<CreateHostedUrlsResponse>(await this.send("/api/v1/hosted-urls", { ...request, method: "POST", body, readOnly: true }));
+      } catch (error) {
+        // The server names the image by its place in the request; the caller needs its place in the list.
+        if (start > 0 && error instanceof CarImageError && typeof error.problem?.index === "number") error.problem.index += start;
+        throw error;
+      }
+      data.push(...last.data);
+    }
+    return { ...last!, data };
   }
 
   /** GET /api/v1/images/availability — cached/prepared views, which of them are verified, quality and wait estimates; never renders or bills. */
@@ -814,9 +865,10 @@ export class CarImageClient {
 
   /**
    * POST /api/v1/3d — a textured 3D model (GLB, USDZ, FBX and a thumbnail) of one
-   * vehicle in one paint color. Costs `credits_per_model` credits (100 since
-   * 2026-09-19) at creation, whether the model is cached, in progress or new; a
-   * failed model is refunded, and polling and downloads are free. Resolves at
+   * vehicle in one paint color. A beta paid upfront in dollars, once per vehicle
+   * and color: until it is paid this throws a 402 whose `problem.checkout_url`
+   * a person pays, and calling again then returns the model. Credits do not buy
+   * one; polling and downloads are free. Resolves at
    * once with `status` queued or processing (202), or ready when it was cached
    * (200); `wait3dModel` polls until it settles. Every call carries an
    * `Idempotency-Key`, like `createImageUrls`.

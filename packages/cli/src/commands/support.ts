@@ -28,7 +28,7 @@ export const pricingCommand: CommandDefinition = {
       const unit = result.data.usage_unit;
       if (unit.vehicle_image) ctx.io.stdout(`\nA vehicle image: ${unit.vehicle_image}\n`);
       if (unit.not_prepared_yet) ctx.io.stdout(`Not prepared yet: ${unit.not_prepared_yet}\n`);
-      ctx.io.stdout(`${result.data.free_signup_credits} signup credits · ${result.data.credits_per_model} credits/3D model · no overage; credits are not sold\n`);
+      ctx.io.stdout(`${result.data.free_signup_credits} signup credits · 3D models $5 each, paid upfront (beta) · no overage; credits are not sold\n`);
       const packs = result.data.add_ons.filter((addOn) => typeof addOn.images === "number");
       if (packs.length) ctx.io.stdout(`Image Packs (one-time, self-host for good): ${packs.map((pack) => `${pack.images!.toLocaleString("en-US")} ${pack.quality ?? ""} $${pack.price.toLocaleString("en-US")}`.replace("  ", " ")).join(", ")} · car-image packs buy --images <n>\n`);
       if (result.data.notes?.length) ctx.io.stdout(`${result.data.notes.join("\n")}\n`);
