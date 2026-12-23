@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type ImageQueue, type MakeLogoParams, type Size, type TaggedImageParams, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
+import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, paintColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type ImageQueue, type MakeLogoParams, type Size, type TaggedImageParams, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
 import { MAKE_LOGO_NOTICE } from "@meterapp/car-image-sdk/mcp";
 import { flagBoolean, flagChoice, flagInteger, flagString, requireString, type FlagValue } from "../args.js";
 import type { CommandContext, CommandDefinition } from "../context.js";
@@ -21,7 +21,8 @@ export function flagColor(flags: Record<string, FlagValue>, name = "color"): str
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (!isColor(trimmed)) {
-    throw new CliError(`Invalid --${name} "${value}". Choose one of: ${COLORS.join(", ")}, a CSS color name such as navy, or a hex paint such as #1a2b3c`, 2);
+    const paint = paintColor(trimmed);
+    throw new CliError(`Invalid --${name} "${value}". Choose one of: ${COLORS.join(", ")}, a CSS color name such as navy, or a hex paint such as #1a2b3c`, 2, paint ? `"${trimmed}" reads as a paint name; the nearest color is --${name} ${paint}` : undefined);
   }
   return isHexColor(trimmed) ? trimmed : trimmed.toLowerCase();
 }
@@ -287,7 +288,7 @@ async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<num
 
 export const logoCommand: CommandDefinition = {
   name: "logo",
-  summary: "Download a catalog make logo (1 credit per delivery; third-party trademarks)",
+  summary: "Download a catalog make logo (counts as one vehicle image, once per make; third-party trademarks)",
   usage: "car-image logo --make <make> [--size thumb|small|medium|large] [--width <px>] [--height <px>]\n                [--fit contain|cover|inside] [--background transparent|white|black|<hex>]\n                [--trim [--padding <0-50>]] [--format png|webp|jpg|auto] [--out <file>|-] [--json]\n" + MAKE_LOGO_NOTICE,
   run: (ctx) => runImageCommand(ctx, true),
 };
@@ -349,11 +350,15 @@ async function readBatch(path: string): Promise<TaggedImageParams[]> {
   });
 }
 
+/** Options of an expiring signed URL that a hosted one does not have. */
+const NOT_HOSTED = ["ttl", "max-uses", "renew", "renew-days", "idempotency-key", "campaign", "pieces", "notify-email"] as const;
+
 export const urlCommand: CommandDefinition = {
   name: "url",
   summary: "Create signed, key-free delivery URLs (each counts its vehicle image of the month) for browsers and documents",
   usage:
-    "car-image url (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view] [--color silver|<hex>] [--size|--width|--height] [--fit] [--background] [--framing|--trim] [--shadow] [--format] [--market <country code>]\n               [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --batch images.json [--market <country code>] [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\n" +
+    "car-image url (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view] [--color silver|<hex>] [--size|--width|--height] [--fit] [--background] [--framing|--trim] [--shadow] [--format] [--market <country code>]\n               [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --batch images.json [--market <country code>] [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --hosted (--vehicle <veh_…> … | --batch images.json) [--market <country code>] [--json]\n" +
+    "  --hosted prints hosted URLs instead, the ones to store and show on a site: they never expire, and each image counts once a month when it first loads.\n" +
     "  --campaign and --pieces tag the URLs for campaign tracking; with --batch they are the default for entries that name none, and\n" +
     "  each entry may carry its own \"campaign\" and \"pieces\" (how many pieces that URL will appear in). Never part of an image or the charge.\n" +
     "  Read them back with car-image whoami campaigns",
@@ -362,6 +367,20 @@ export const urlCommand: CommandDefinition = {
     if (!clientContext.apiKey) throw new CliError("Not signed in.", 1, "Run `car-image login` or set CAR_IMAGE_API_KEY.");
     const batchPath = flagString(ctx.args.flags, "batch");
     const images = batchPath ? await readBatch(batchPath) : [imageParamsFromFlags(ctx.args.flags)];
+    if (flagBoolean(ctx.args.flags, "hosted")) {
+      const refused = NOT_HOSTED.find((flag) => ctx.args.flags[flag] !== undefined);
+      if (refused) throw new CliError(`--${refused} is not for --hosted: a hosted URL never expires and has no uses or labels.`, 2);
+      const tagged = images.findIndex((image: TaggedImageParams) => image.campaign !== undefined || image.pieces !== undefined);
+      if (tagged >= 0) throw new CliError(`Batch entry ${tagged}: campaign and pieces are not for --hosted.`, 2);
+      const hosted = await clientContext.client.createHostedUrls(images, { market: batchPath ? flagMarket(ctx.args.flags) : undefined });
+      if (io.json) {
+        printJson(io, hosted);
+        return 0;
+      }
+      for (const entry of hosted.data) io.stdout(`${entry.url}\n`);
+      if (!io.quiet) io.stderr(`${hosted.data.length} hosted URL${hosted.data.length === 1 ? "" : "s"}, never expire · free; each image counts once a month, when it first loads · request ${hosted.request_id}\n`);
+      return 0;
+    }
     const ttlSeconds = flagInteger(ctx.args.flags, "ttl", { min: 60, max: 604800 });
     const maxUses = flagInteger(ctx.args.flags, "max-uses", { min: 0, max: 1000 });
     // --renew (boolean flag): keep the URL alive past the TTL, renewing in each

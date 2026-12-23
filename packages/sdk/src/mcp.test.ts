@@ -362,8 +362,8 @@ describe("MCP tool definitions", () => {
     // A 3D model is a hundred times an image; the agent is told to ask first.
     expect(MCP_INSTRUCTIONS).toContain("Confirm with the human before calling create_3d_model.");
     expect(MCP_INSTRUCTIONS).toContain("decode_vin");
-    expect(MCP_TOOLS.create_3d_model.description).toMatch(/^COSTS 100 credits PER CALL/);
-    expect(MCP_TOOLS.create_3d_model.description).toMatch(/confirm with the human/);
+    expect(MCP_TOOLS.create_3d_model.description).toMatch(/^BETA, PAID UPFRONT: a 3D model is \$5\.00 per vehicle and color/);
+    expect(MCP_TOOLS.create_3d_model.description).toMatch(/confirm the vehicle and color with the human before ordering/);
     expect(MCP_TOOLS.decode_vin.description).toMatch(/^Free\./);
     expect(MCP_TOOLS.get_3d_model.description).toMatch(/^Free\./);
   });
@@ -584,7 +584,7 @@ describe("MCP tool definitions", () => {
     expect(image?.params?.join(" ")).toMatch(/vehicle \(a stable vehicle id/);
     expect(image?.params?.join(" ")).toMatch(/any hex paint written bare in URLs such as 1a2b3c/);
     const model = API_REFERENCE.find((endpoint) => endpoint.method === "POST" && endpoint.path === "/api/v1/3d");
-    expect(model?.credits).toContain("100 credits per model");
+    expect(model?.credits).toContain("$5.00 per vehicle and color");
     expect(model?.sdk).toContain("client.create3dModel(");
     expect(model?.cli).toContain("car-image 3d create");
     const files = API_REFERENCE.find((endpoint) => endpoint.path === "/api/v1/3d/{id}/files/{kind}");

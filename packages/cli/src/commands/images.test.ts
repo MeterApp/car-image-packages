@@ -54,6 +54,22 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe("url --hosted", () => {
+  it("prints hosted URLs and refuses the options of an expiring one", async () => {
+    const { fetchImpl, seen } = mockFetch([() => Response.json({ data: [{ url: "https://cdn.test/a", expires_at: null }], key_id: "k", billing: {}, request_id: "r" })]);
+    expect(await run(["url", "--hosted", "--vehicle", "veh_395yw8tn73ff8", "--color", "red"], fetchImpl)).toBe(0);
+    expect(seen[0].url).toBe("https://api.test/api/v1/hosted-urls");
+    expect(out.join("")).toBe("https://cdn.test/a\n");
+    expect(await run(["url", "--hosted", "--vehicle", "veh_395yw8tn73ff8", "--ttl", "600"], fetchImpl)).toBe(2);
+    expect(err.join("")).toContain("--ttl is not for --hosted");
+  });
+
+  it("names the nearest color for a paint name", async () => {
+    expect(await run(["url", "--vehicle", "veh_395yw8tn73ff8", "--color", "Race Red"])).toBe(2);
+    expect(err.join("")).toContain("--color red");
+  });
+});
+
 describe("vehicle and color flags", () => {
   it("takes a vehicle id or the three vehicle options, never both", () => {
     expect(vehicleFromFlags({ vehicle: " veh_395yw8tn73ff8 " })).toEqual({ vehicle: "veh_395yw8tn73ff8" });

@@ -247,7 +247,7 @@ describe("car-image 3d", () => {
     expect(seen[1]?.url).toBe("https://api.test/api/v1/3d?limit=5");
     expect(out.join("")).toMatch(/id\s+status\s+vehicle\s+color\s+created/);
     expect(out.join("")).toContain("processing 40% (geometry)");
-    expect(out.join("")).toContain("100 credits per model");
+    expect(out.join("")).toContain("$5 per vehicle and color, paid upfront");
     out = [];
     const file = join(dir, "camry.glb");
     expect(await run(["3d", "download", ID, "--format", "glb", "--out", file], fetchImpl)).toBe(0);

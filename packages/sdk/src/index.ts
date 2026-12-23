@@ -23,6 +23,7 @@ export {
   suggestedFileName,
   vehicleRequestBody,
 } from "./params.js";
+export { paintColor } from "./paint.js";
 export { carImageUrl, canonicalSignedMessage, type CarImageUrlOptions, type SignedImageParams } from "./signed-url.js";
 export * from "./webhooks.js";
 export * from "./packs.js";

@@ -16,7 +16,6 @@ import {
   CATALOG,
   CHECK_STATUSES,
   COLORS,
-  CREDITS_PER_3D_MODEL,
   CREDITS_PER_DOLLAR,
   CREDITS_PER_IMAGE,
   DEFAULT_BASE_URL,
@@ -58,11 +57,11 @@ import {
 import type { NearLimitUpgrade } from "../types.js";
 import { SDK_VERSION } from "../version.js";
 
-/** The 3D price as agents read it: "100 credits ($1.00)". */
 const RESOLUTION_NAMES = Object.keys(RESOLUTIONS) as [Resolution, ...Resolution[]];
 /** What an image's own size is, wherever the tools state a size limit. */
 const STORED_SIZE_NOTE = "1024 px square for older renders, up to 2560 px for new ones";
-const MODEL_3D_PRICE = `${CREDITS_PER_3D_MODEL.toLocaleString("en-US")} credits`;
+/** The 3D price as agents read it: dollars, paid upfront; credits do not buy a model. */
+const MODEL_3D_PRICE = "$5.00";
 
 /**
  * Catalog size as agents read it in the instructions and tool descriptions.
@@ -2026,7 +2025,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_make_logo: {
     name: "get_make_logo",
     title: "Get make logo",
-    description: `Get a transparent catalog make logo. COSTS 1 CREDIT per successful delivery, including cache hits; failures refund. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Inspect the logo before use. ${MAKE_LOGO_NOTICE}`,
+    description: `Get a transparent catalog make logo. A logo COUNTS AS ONE VEHICLE IMAGE on the account's plan, the same as one vehicle in one color from one view: counted once per make, then delivered as often as wanted at any size, and not counted when the delivery fails. Past the plan's allowance it answers 402 like any image. Takes make plus size, width, height, fit, background, trim, padding and format; auto delivers PNG. No model, year, vehicle, view, paint color, custom prompt or signed URL mode. Download through the CLI or SDK for use in a site. Inspect the logo before use. ${MAKE_LOGO_NOTICE}`,
     inputSchema: MCP_TOOL_SCHEMAS.get_make_logo,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_make_logo,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -2156,7 +2155,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "create_3d_model",
     title: "Create a 3D model",
     description:
-      `COSTS ${MODEL_3D_PRICE} PER CALL for a vehicle and color the account does not own yet, charged when the request is made whether the model is cached, in progress or new: confirm with the human before creating one. A vehicle and color the account already holds a live request for is owned and free (billing.already_owned true, credits_charged 0). Build a textured 3D model (GLB, USDZ, FBX and a PNG thumbnail, plus glb_web, a smaller browser build) of one catalog vehicle (its vehicle id from resolve_vehicle, search_vehicles or decode_vin, which is the safe way to name it before a charge this size, or make, model and year) in one paint color (a preset or any hex), from the same renders the images use, so it matches the pictures. A failed model is refunded. Returns the request at once with status queued, processing or ready (cached), progress 0-100 and estimated_seconds_remaining; poll get_3d_model every few seconds until status is ready, then hand over files.<kind>.url (API URLs that redirect to short-lived signed downloads), or pass webhook_url to be POSTed the same JSON when it settles. Pass publish: true when the model is for a web page: data.public.embed.html is a two-line, key-free embed hosted by Car Image. The first model takes 10–20 minutes; further colors take 1–2 minutes.`,
+      `BETA, PAID UPFRONT: a 3D model is ${MODEL_3D_PRICE} per vehicle and color, paid by the human in Stripe Checkout before anything is built. Credits and a plan's allowance do not buy one. For a vehicle and color the account has not paid for, this tool starts nothing and returns 402 with checkout_url: stop, give the human that link with the price, and call again with the same vehicle and color once they have paid. The payment starts the build, and the call then returns the model for nothing (billing.already_owned true); a model the account already owns is returned the same way. An account that holds prepaid 3D models (bought ahead, never expiring) spends one and the model starts at once (billing.prepaid_model_used, billing.prepaid_models_remaining), with no Checkout: confirm the vehicle and color with the human before ordering. The model is a textured GLB, USDZ and FBX with a PNG thumbnail, plus glb_web, a smaller browser build, of one catalog vehicle (its vehicle id from resolve_vehicle, search_vehicles or decode_vin, or make, model and year) in one paint color (a preset or any hex), built from the same renders the images use. A model that cannot be built is refunded to the card automatically. Returns the request with status queued, processing or ready, progress 0-100 and estimated_seconds_remaining; poll get_3d_model every few seconds until status is ready, then hand over files.<kind>.url (API URLs that redirect to short-lived signed downloads), or pass webhook_url to be POSTed the same JSON when it settles. Pass publish: true when the model is for a web page: data.public.embed.html is a two-line, key-free embed hosted by Car Image. The first model of a vehicle takes 10 to 20 minutes; further colors take 1 to 2 minutes.`,
     inputSchema: MCP_TOOL_SCHEMAS.create_3d_model,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.create_3d_model,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -2353,7 +2352,7 @@ export interface ApiEndpointReference {
 /** Compact, hand-maintained mirror of /openapi.json for agents that cannot fetch it. */
 export const API_REFERENCE: ApiEndpointReference[] = [
   {
-    method: "GET", path: "/api/v1/images/logo", auth: "bearer", credits: "1 credit per delivered logo, including cache hits",
+    method: "GET", path: "/api/v1/images/logo", auth: "bearer", credits: "0 credits: a logo counts as one vehicle image on the plan, once per make",
     summary: "Illustrated catalog make logo. Third-party trademarks, referential display only; no license or VehiclesDB indemnity. See /terms#logos.",
     params: ["make (required catalog make name or slug)", "size (thumb|small|medium|large)", "w, h (1–1024)", "fit (contain|cover|inside)", "background (transparent|white|black|hex)", "trim (1), padding (0–50, with trim)", "format (png|webp|jpg|auto)"],
     sdk: "client.getMakeLogo({ make: 'toyota', width: 256 })",
@@ -2548,10 +2547,10 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     path: "/api/v1/3d",
     summary: "Create a textured 3D model (GLB, USDZ, FBX and a thumbnail) of one vehicle in one paint color.",
     auth: "bearer",
-    credits: `${MODEL_3D_PRICE} per model (credits_per_model, reported by GET /api/v1/3d), charged at creation whether the model is cached, in progress or new -- free when the account already holds a live request for the same vehicle and color (billing.already_owned); a failed model is refunded; polls, downloads and publishing are free`,
+    credits: `0 credits: beta, paid upfront. ${MODEL_3D_PRICE} per vehicle and color in Stripe Checkout before anything is built; free when the account already owns that vehicle and color (billing.already_owned); a model that cannot be built is refunded to the card; polls, downloads and publishing are free`,
     params: ["make, model, year — or vehicle (a veh_… id), never both", "color (preset or hex such as #1a2b3c; default silver)", "webhook_url (https, public host; receives one POST {event:'3d_model.ready'|'3d_model.failed', data, sent_at} with X-CarImage-Event and X-CarImage-Delivery, retried up to five times)", "webhook_secret (with webhook_url: X-CarImage-Signature: sha256=<hex HMAC of the raw body>)", "publish (true: key-free URLs and an embed at once, see /api/v1/3d/{id}/publish)", "header Idempotency-Key (optional; same rules as /api/v1/image-urls)"],
     returns: "202 while queued or processing, 200 when already ready: {data:{id, object:'3d_model', status:queued|processing|ready|failed, progress:0-100, stage, vehicle:{id,make,model,year}, color, files:{glb|glb_web|usdz|fbx|thumbnail|paint_mask:{url,bytes,content_type}}|null, polycount, error, estimated_seconds_remaining, webhook, public:{id,url,files,embed:{script,html},published_at}|null, created_at, updated_at, ready_at}, billing:{charged_on:'creation',credits_charged,credits_remaining,already_owned}, request_id}; Location: /api/v1/3d/{id}",
-    errors: ["400 invalid body or webhook URL", "401", "402 insufficient credits", "404 vehicle not in catalog", "409/422 Idempotency-Key conflicts", "503 3D models disabled or at daily capacity (Retry-After; nothing charged)"],
+    errors: ["400 invalid body or webhook URL", "401", "402 model_3d_payment_required with checkout_url (nothing is built until a human pays it)", "404 vehicle not in catalog", "409/422 Idempotency-Key conflicts", "503 3D models disabled or at daily capacity (Retry-After; nothing charged)"],
     notes: "Ask the human before spending. The first model takes 10–20 minutes; further colors take 1–2 minutes: poll GET /api/v1/3d/{id} every few seconds or use the webhook; never re-POST to check progress. Ordering a vehicle and color the account already owns is free, so re-ordering is safe.",
     sdk: "client.create3dModel({ make, model, year } | { vehicle }, { color, webhookUrl, webhookSecret, publish, idempotencyKey }) then client.wait3dModel(id)",
     cli: "car-image 3d create --make Toyota --model Camry --year 2025 --color 1a2b3c --publish --wait --out ./models",
@@ -2696,7 +2695,7 @@ export function formatApiReference(filter?: string): string {
   const header = [
     `Car Image API — base URL ${DEFAULT_BASE_URL}`,
     `Auth: Authorization: Bearer cimg_… (never in URLs). Errors: application/problem+json {type,title,status,detail,request_id}.`,
-    `Pricing: plans meter vehicle images (one vehicle in one color from one angle, counted once a UTC month, delivered as often as needed at any size, stored or prepared first); images cost no credits. Free: ${PLAN_ALLOWANCES.free.vehicleImages} vehicle images per account, not per month (${PLAN_ALLOWANCES.free.courtesyImages} more once they run out), ${FREE_CREDITS} credits once, evaluation and personal projects. Pro: ${PLAN_ALLOWANCES.pro.vehicleImages.toLocaleString("en-US")} images, ${PLAN_ALLOWANCES.pro.creditsPerMonth.toLocaleString("en-US")} credits a month, commercial license while subscribed. Business: ${PLAN_ALLOWANCES.business.vehicleImages.toLocaleString("en-US")} images, ${PLAN_ALLOWANCES.business.creditsPerMonth.toLocaleString("en-US")} credits. No overage: past an allowance new images answer 402 until the 1st (UTC); Free's do not renew. Credits are not sold and pay for 3D models (${MODEL_3D_PRICE}), make logos (1) and upgrades (20). Image Packs are one-time and self-hosted for good. Prices: GET /api/v1/pricing (live, no key) or https://carimage.dev/pricing?ref=mcp.`,
+    `Pricing: plans meter vehicle images (one vehicle in one color from one angle, counted once a UTC month, delivered as often as needed at any size, stored or prepared first); images cost no credits. Free: ${PLAN_ALLOWANCES.free.vehicleImages} vehicle images per account, not per month (${PLAN_ALLOWANCES.free.courtesyImages} more once they run out), ${FREE_CREDITS} credits once, evaluation and personal projects. Pro: ${PLAN_ALLOWANCES.pro.vehicleImages.toLocaleString("en-US")} images, ${PLAN_ALLOWANCES.pro.creditsPerMonth.toLocaleString("en-US")} credits a month, commercial license while subscribed. Business: ${PLAN_ALLOWANCES.business.vehicleImages.toLocaleString("en-US")} images, ${PLAN_ALLOWANCES.business.creditsPerMonth.toLocaleString("en-US")} credits. No overage: past an allowance new images answer 402 until the 1st (UTC); Free's do not renew. Credits are not sold and pay only for quality upgrades (20). A 3D model is ${MODEL_3D_PRICE}, paid upfront; a make logo counts as one vehicle image. Image Packs are one-time and self-hosted for good. Prices: GET /api/v1/pricing (live, no key) or https://carimage.dev/pricing?ref=mcp.`,
     `Vehicles: make + model + year, or vehicle=<stable id such as veh_395yw8tn73ff8> (from /api/v1/vehicles, /api/v1/vin or resolve), never both. Colors: ${COLORS.length} presets or any hex paint (URLs: color=1a2b3c bare; JSON: "#1a2b3c" or "1a2b3c"; responses echo #1a2b3c).`,
     "",
   ];

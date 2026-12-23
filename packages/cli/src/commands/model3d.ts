@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CREDITS_PER_3D_MODEL, MODEL_3D_FILE_KINDS, colorParam, type Model3d, type Model3dFile, type Model3dFileKind, type Model3dPublic } from "@meterapp/car-image-sdk";
+import { MODEL_3D_FILE_KINDS, colorParam, type Model3d, type Model3dFile, type Model3dFileKind, type Model3dPublic } from "@meterapp/car-image-sdk";
 import { flagBoolean, flagChoice, flagInteger, flagString } from "../args.js";
 import type { CommandContext, CommandDefinition } from "../context.js";
 import { CliError } from "../errors.js";
@@ -16,7 +16,7 @@ const USAGE = [
   "car-image 3d download <id> [--format glb|glb_web|usdz|fbx|thumbnail|paint_mask] [--out <file> | --out -] [--json]",
   "car-image 3d publish <id> [--unpublish] [--json]          key-free URLs and a two-line <car-3d> embed, hosted by Car Image; free",
   "car-image 3d list [--limit 20] [--json]",
-  `  A model costs ${CREDITS_PER_3D_MODEL.toLocaleString("en-US")} credits at creation (cached or new; failures are refunded) and takes ten to twenty minutes the first time, one to two for another color. A vehicle and color you`,
+  `  Beta: a model is $5 per vehicle and color, paid upfront in Stripe Checkout (credits do not buy one; one that cannot be built is refunded), and takes ten to twenty minutes the first time, one to two for another color. A vehicle and color you`,
   "  already own is free to order again. Polling, downloads and publishing are free.",
 ].join("\n");
 
@@ -283,21 +283,20 @@ async function list(ctx: CommandContext): Promise<number> {
     printJson(io, result);
     return 0;
   }
-  const price = result.pricing.credits_per_model.toLocaleString("en-US");
   if (result.data.length === 0) {
-    io.stdout(`No 3D models yet. Create one (${price} credits): car-image 3d create --make Toyota --model Camry --year 2025 --wait --out ./models\n`);
+    io.stdout(`No 3D models yet. Create one (beta, $5 paid upfront): car-image 3d create --make Toyota --model Camry --year 2025 --wait --out ./models\n`);
     return 0;
   }
   const rows = result.data.map((model) => [model.id, progressLine(model), vehicleLabel(model), model.color, model.created_at]);
   io.stdout(`${table(rows, ["id", "status", "vehicle", "color", "created"])}\n`);
-  if (!io.quiet) io.stdout(`\n${paint(io, "dim", `${price} credits per model · car-image 3d get <id> · car-image 3d download <id> --format glb`)}\n`);
+  if (!io.quiet) io.stdout(`\n${paint(io, "dim", `$5 per vehicle and color, paid upfront · car-image 3d get <id> · car-image 3d download <id> --format glb`)}\n`);
   return 0;
 }
 
 export const model3dCommand: CommandDefinition = {
   name: "3d",
   aliases: ["model3d"],
-  summary: `Build a textured 3D model (GLB/USDZ/FBX, ${CREDITS_PER_3D_MODEL.toLocaleString("en-US")} credits, free once you own the vehicle and color) of any vehicle in any paint; poll, list, download, publish an embed`,
+  summary: `Build a textured 3D model (GLB/USDZ/FBX, beta, $5 paid upfront, free once you own the vehicle and color) of any vehicle in any paint; poll, list, download, publish an embed`,
   usage: USAGE,
   async run(ctx: CommandContext): Promise<number> {
     const action = (ctx.args.positionals[0] ?? "").toLowerCase();

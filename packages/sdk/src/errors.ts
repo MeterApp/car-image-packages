@@ -65,6 +65,10 @@ export interface ProblemDetails {
    * documented name (see `IMAGE_QUERY_ALIASES` for the other spellings).
    */
   allowed?: string[];
+  /** 400 for one image of a batch: its place in the list. */
+  index?: number;
+  /** 400 for a color: the nearest color the API reads, when what was sent is a manufacturer's paint name. */
+  suggestion?: string;
   /** False means fix the input; do not retry the same request. */
   retryable?: boolean;
   /** Vehicle misses: free catalog search and guidance for skipping variants. */
