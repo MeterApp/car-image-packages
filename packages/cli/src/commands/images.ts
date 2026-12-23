@@ -178,7 +178,7 @@ export const getCommand: CommandDefinition = {
   summary: "Download one image (one vehicle image of the month on a plan) or print a signed URL with --url",
   usage:
     "car-image get (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view front-3-4] [--color silver|<hex>]\n               [--size thumb|small|medium|large | --width <px> [--height <px>] [--fit contain|cover|inside]] [--aspect-ratio 16:9] [--resolution hd]\n               [--background transparent|white|black|<hex>] [--framing consistent|tight|balanced | --trim [--padding <0-50>]] [--shadow] [--format png|webp|jpg|auto]\n               [--market <country code>] [--campaign <label>] [--pieces <count>] [--out <file> | --out -] [--url] [--wait] [--notify-email] [--json]\n" +
-    "  An image that is not prepared yet is put in the queue (typically about 8 minutes, longer for a vehicle's first images) and nothing is counted:\n" +
+    "  An image that is not prepared yet is put in the queue and nothing is counted:\n" +
     "  the command says when to expect it. --wait waits here until it is ready; --notify-email emails the account's address when it is\n" +
     `  --view takes one of the nine angles: ${VIEWS.join(", ")} (left, right, front-left and the other corners work too)\n` +
     "  --color takes one of the 15 presets, a CSS color name (navy) or any paint as hex (#1a2b3c, 1a2b3c, #abc); --background takes the same names and hex\n" +
