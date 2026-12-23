@@ -81,6 +81,7 @@ export const IMAGE_QUERY_ALIASES: Readonly<Record<string, readonly string[]>> = 
   shadow: [],
   format: [],
   market: [],
+  vehicle_type: [],
 };
 
 /** The fifteen preset paint colors. Any other paint is a hex color; see {@link Color}. */
@@ -339,6 +340,25 @@ export interface MarketOption {
 }
 
 /**
+ * The kinds of vehicle the catalog files, by slug. There is no `car`: the
+ * registers file many SUVs as `mpv` and many pickups as `truck`.
+ */
+export const VEHICLE_TYPES = ["passenger-car", "mpv", "truck", "motorcycle", "bus", "auto-rickshaw", "other"] as const;
+export type VehicleType = (typeof VEHICLE_TYPES)[number];
+
+/** A request that may say which kind of vehicle it means. */
+export interface VehicleTypeOption {
+  /**
+   * The kind of vehicle you mean, checked against the one the request names.
+   * When the catalog files that vehicle under another type the answer is a
+   * free 400 with `parameter: "vehicle_type"`, so a loosely read name (a
+   * motorcycle's, say) is never answered with a car. It never chooses a
+   * vehicle and never changes the image or what is counted.
+   */
+  vehicleType?: VehicleType;
+}
+
+/**
  * Which appearance an answer is about. `market` is the market the request
  * was read under: its own, else the account default, else null. `scope` is
  * `default` when the model year's default appearance was served, which is
@@ -418,8 +438,8 @@ export interface ImageOptions {
   format?: RequestFormat;
 }
 
-/** One image request: `{ make, model, year }` or `{ vehicle }`, plus the options and, optionally, the market of sale. */
-export type ImageParams = VehicleSelector & ImageOptions & MarketOption;
+/** One image request: `{ make, model, year }` or `{ vehicle }`, plus the options and, optionally, the market of sale and the kind of vehicle meant. */
+export type ImageParams = VehicleSelector & ImageOptions & MarketOption & VehicleTypeOption;
 
 /** At most this many characters (code points) in a `campaign` label, after trimming. */
 export const MAX_CAMPAIGN_LENGTH = 100;
@@ -476,6 +496,8 @@ export interface ImageRequestBody {
   format?: RequestFormat;
   /** The market of sale ({@link Market}); read by `image-urls` and `images/availability`, refused by `feedback`. */
   market?: Market;
+  /** The kind of vehicle meant ({@link VehicleTypeOption}); read by `image-urls` and `images/availability`, refused by `feedback`. */
+  vehicle_type?: VehicleType;
 }
 
 export type ImageSource = "cache" | "prepared";
@@ -705,7 +727,7 @@ export interface CreateImageUrlsResponse {
 }
 
 /** Free, read-only availability of one vehicle, optionally narrowed to a view and paint. */
-export type ImageAvailabilityParams = VehicleSelector & { view?: View; color?: Color } & MarketOption;
+export type ImageAvailabilityParams = VehicleSelector & { view?: View; color?: Color } & MarketOption & VehicleTypeOption;
 export type ImageQuality = "standard" | "enhanced" | "premium";
 export interface RenderEta {
   typical_seconds: number;
