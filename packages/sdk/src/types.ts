@@ -79,6 +79,7 @@ export const IMAGE_QUERY_ALIASES: Readonly<Record<string, readonly string[]>> = 
   trim: [],
   padding: [],
   shadow: [],
+  plate: ["license_plate"],
   format: [],
   market: [],
   vehicle_type: [],
@@ -434,6 +435,13 @@ export interface ImageOptions {
    * `background`. Same vehicle image, no extra count. Car images only, not make logos.
    */
   shadow?: boolean;
+  /**
+   * A saved license plate (`plt_…`) hung on the car: your name and logo, made
+   * in the dashboard or with `POST /api/v1/plates`. Front, rear and
+   * three-quarter views show one. Same vehicle image, no extra count. Car
+   * images only, not make logos.
+   */
+  plate?: string;
   /** Defaults to `png` (transparent background). `auto` negotiates WebP or PNG per client. */
   format?: RequestFormat;
 }
@@ -473,7 +481,7 @@ export interface CampaignTags {
 export type TaggedImageParams = ImageParams & CampaignTags;
 
 /** A catalog make logo: counts as one vehicle image, once per make; trademarks are not licensed. */
-export type MakeLogoParams = { make: Make } & Omit<ImageOptions, "view" | "color" | "shadow" | "framing">;
+export type MakeLogoParams = { make: Make } & Omit<ImageOptions, "view" | "color" | "shadow" | "plate" | "framing">;
 
 /** JSON image object accepted by POST endpoints (`image-urls`, `feedback`). */
 export interface ImageRequestBody {
@@ -493,6 +501,7 @@ export interface ImageRequestBody {
   trim?: boolean;
   padding?: number;
   shadow?: boolean;
+  plate?: string;
   format?: RequestFormat;
   /** The market of sale ({@link Market}); read by `image-urls` and `images/availability`, refused by `feedback`. */
   market?: Market;
@@ -559,6 +568,8 @@ export interface VehicleDescriptor {
   padding?: number;
   /** Present (true) when a ground shadow was requested. */
   shadow?: boolean;
+  /** The saved license plate the image wears, when one was asked for. */
+  plate?: string;
   format: RequestFormat;
 }
 

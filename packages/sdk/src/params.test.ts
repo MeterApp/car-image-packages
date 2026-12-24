@@ -147,3 +147,10 @@ describe("params", () => {
     expect(imageSearchParams({ vehicle: "veh_395yw8tn73ff8", make: "a", model: "b", year: 2000 } as never).toString()).toBe("vehicle=veh_395yw8tn73ff8&make=a&model=b&year=2000");
   });
 });
+
+it("a saved license plate is sent by id in a query and in JSON", () => {
+  const params = { make: "Porsche", model: "911", year: 2024, plate: "plt_0123456789abcdef01234567" } as const;
+  expect(imageSearchParams(params).get("plate")).toBe(params.plate);
+  expect(imageRequestBody(params).plate).toBe(params.plate);
+  expect(imageSearchParams({ make: "Porsche", model: "911", year: 2024 }).has("plate")).toBe(false);
+});
