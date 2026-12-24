@@ -248,6 +248,7 @@ export function imageSearchParams(params: ImageParams): URLSearchParams {
   if (params.trim) search.set("trim", "1");
   if (params.padding) search.set("padding", String(params.padding));
   if (params.shadow) search.set("shadow", "1");
+  if (params.plate) search.set("plate", params.plate);
   if (params.format) search.set("format", params.format);
   if (params.market !== undefined) search.set("market", normalizeMarket(params.market));
   if (params.vehicleType !== undefined) search.set("vehicle_type", params.vehicleType);
@@ -272,6 +273,7 @@ export function imageRequestBody(params: ImageParams): ImageRequestBody {
   if (params.trim) body.trim = true;
   if (params.padding) body.padding = params.padding;
   if (params.shadow) body.shadow = true;
+  if (params.plate) body.plate = params.plate;
   if (params.format) body.format = params.format;
   if (params.market !== undefined) body.market = normalizeMarket(params.market);
   if (params.vehicleType !== undefined) body.vehicle_type = params.vehicleType;

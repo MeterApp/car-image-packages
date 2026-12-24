@@ -68,6 +68,7 @@ export function toImageParams(input: ImageInput): TaggedImageParams {
   if (input.trim !== undefined) params.trim = input.trim;
   if (input.padding !== undefined) params.padding = input.padding;
   if (input.shadow !== undefined) params.shadow = input.shadow;
+  if (input.plate !== undefined) params.plate = input.plate;
   if (input.market !== undefined) params.market = input.market;
   if (input.campaign !== undefined) params.campaign = input.campaign;
   if (input.pieces !== undefined) params.pieces = input.pieces;

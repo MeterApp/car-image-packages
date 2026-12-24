@@ -355,6 +355,8 @@ export interface PackImageOptions {
   background?: string;
   trim?: boolean;
   shadow?: boolean;
+  /** A saved license plate (`plt_…`) hung on the car. */
+  plate?: string;
 }
 
 export interface PackImageResult {

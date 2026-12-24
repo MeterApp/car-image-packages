@@ -1462,6 +1462,7 @@ export class CarImageClient {
     if (image.background !== undefined) search.set("background", image.background);
     if (image.trim !== undefined) search.set("trim", String(image.trim));
     if (image.shadow !== undefined) search.set("shadow", String(image.shadow));
+    if (image.plate !== undefined) search.set("plate", image.plate);
     const query = search.size ? `?${search}` : "";
     const response = await this.send(`/api/v1/packs/${requestPath(packId)}/images/${requestPath(itemId)}${query}`, {
       ...options,
