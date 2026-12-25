@@ -7,7 +7,7 @@ import type {
 } from "./packs.js";
 import { IMAGE_REPORT_CATEGORIES, IMAGE_REPORT_EXTERNAL_REF_MAX_LENGTH, IMAGE_REPORT_REASON_MAX_LENGTH, IMAGE_REPORT_TYPES } from "./types.js";
 import { campaignTags, imageRequestBody, imageSearchParams, makeLogoSearchParams, isColor, normalizeMarket, normalizeYear, vehicleRequestBody } from "./params.js";
-import { RETRYABLE_STATUSES, backoffDelayMs, retryDelayMs } from "./retry.js";
+import { MAX_IN_PROGRESS_WAIT_MS, RETRYABLE_STATUSES, backoffDelayMs, isRequestInProgress, parseRetryAfter, retryDelayMs } from "./retry.js";
 import {
   COLORS,
   DEFAULT_BASE_URL,
@@ -123,7 +123,12 @@ export interface CarImageClientOptions {
   fetch?: FetchLike;
   /** Sent as `User-Agent` (ignored by browsers). Defaults to `car-image-sdk/<version>`. */
   userAgent?: string;
-  /** Retries on 429/503 (and network failures for GET). Default 2; 0 disables. */
+  /**
+   * Retries on 429/503, and on network failures for GET and for a POST under
+   * an `Idempotency-Key`. Default 2; 0 disables. A retry that finds its first
+   * attempt still running waits for that answer (up to a minute) without
+   * using one up.
+   */
   maxRetries?: number;
   /** Base for exponential backoff with full jitter. Default 500 ms. */
   retryBaseDelayMs?: number;
@@ -1837,6 +1842,7 @@ export class CarImageClient {
     // A POST under an Idempotency-Key, or one that reads and changes nothing, is as safe to repeat as a GET.
     const idempotent = method === "GET" || method === "HEAD" || options.readOnly === true || headers.has("idempotency-key");
 
+    let waitedMs = 0;
     for (let attempt = 0; ; attempt += 1) {
       let response: Response;
       try {
@@ -1859,6 +1865,18 @@ export class CarImageClient {
           detail: error instanceof Error ? error.message : String(error),
           cause: error,
         });
+      }
+
+      // Our own first attempt (it timed out here, or its connection dropped) is
+      // still running there. Its answer is the one to return: throwing would
+      // lose URLs the account was counted for.
+      if (retries > 0 && headers.has("idempotency-key") && (await isRequestInProgress(response))) {
+        const wait = Math.max(1_000, (parseRetryAfter(response.headers.get("retry-after")) ?? 2) * 1_000);
+        if (wait > this.maxRetryDelayMs || waitedMs + wait > MAX_IN_PROGRESS_WAIT_MS) return response;
+        waitedMs += wait;
+        await this.sleepUnlessAborted(wait, options.signal);
+        attempt -= 1;
+        continue;
       }
 
       if (response.ok || !RETRYABLE_STATUSES.has(response.status) || attempt >= retries) {
