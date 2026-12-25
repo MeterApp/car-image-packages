@@ -1,6 +1,24 @@
 /** Statuses that mean "the server did not process this; try again shortly". */
 export const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 503]);
 
+/** How long one call waits, in total, for its own earlier attempt to finish. */
+export const MAX_IN_PROGRESS_WAIT_MS = 60_000;
+
+/**
+ * Whether the answer says an earlier attempt under the same `Idempotency-Key`
+ * is still running (409 `idempotency_in_progress`). Reads a copy, so the
+ * response can still be returned.
+ */
+export async function isRequestInProgress(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  try {
+    const body = (await response.clone().json()) as { code?: unknown } | null;
+    return body?.code === "idempotency_in_progress";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Parses a `Retry-After` header into seconds. Accepts delay-seconds or an
  * HTTP-date. Returns `null` when absent or unparsable.

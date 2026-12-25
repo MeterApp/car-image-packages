@@ -284,6 +284,37 @@ describe("CarImageClient", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
+  describe("a retry that overtakes its own first attempt", () => {
+    const inProgress = () => problem(409, "Request in progress", "still running", { code: "idempotency_in_progress", retryable: true }, { "Retry-After": "2" });
+    const image = { make: "toyota", model: "camry", year: 2024 };
+
+    it("waits for the first attempt's answer instead of throwing, without using up its retries", async () => {
+      sleep.mockClear();
+      const { instance, calls } = client([
+        new TypeError("The operation was aborted due to timeout"), inProgress, inProgress, inProgress,
+        Response.json({ data: [], request_id: "r" }, { status: 201, headers: { "Idempotent-Replayed": "true" } }),
+      ]);
+      await expect(instance.createImageUrls([image])).resolves.toMatchObject({ idempotent_replayed: true });
+      expect(calls).toHaveLength(5);
+      expect(new Set(calls.map((call) => call.headers.get("idempotency-key"))).size).toBe(1);
+      expect(sleep.mock.calls.slice(1).map((call) => call[0])).toEqual([2000, 2000, 2000]);
+    });
+
+    it("throws the 409 after a minute of waiting", async () => {
+      const { instance, fetchImpl } = client(Array.from({ length: 40 }, () => inProgress));
+      await expect(instance.createImageUrls([image])).rejects.toMatchObject({ status: 409, retryAfterSeconds: 2 });
+      expect(fetchImpl).toHaveBeenCalledTimes(31);
+    });
+
+    it("does not wait with retries off, or on any other 409", async () => {
+      const off = client([inProgress]);
+      await expect(off.instance.createImageUrls([image], { retries: 0 })).rejects.toMatchObject({ status: 409 });
+      const reused = client([problem(409, "Idempotency-Key reused", "another key", { code: "idempotency_key_reused", retryable: false })]);
+      await expect(reused.instance.createImageUrls([image])).rejects.toMatchObject({ status: 409 });
+      expect(reused.fetchImpl).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("respects a per-call retries override", async () => {
     const { instance, fetchImpl } = client([problem(503, "Unavailable", "x")]);
     await expect(instance.account({ retries: 0 })).rejects.toMatchObject({ status: 503 });

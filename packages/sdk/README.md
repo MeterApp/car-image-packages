@@ -216,7 +216,7 @@ The signing secret is as good as the key for images: keep it on the server, neve
 
 ## Idempotent URL creation
 
-`POST /api/v1/image-urls` accepts an `Idempotency-Key` header (1–255 characters of `A–Z a–z 0–9 . _ : -`). The same key with the same body within 24 hours replays the first response, marked `Idempotent-Replayed: true`, instead of minting and billing a second batch. The same key with a different body is answered `422`; a retry that arrives while the first request is still running gets `409` with `Retry-After`.
+`POST /api/v1/image-urls` accepts an `Idempotency-Key` header (1–255 characters of `A–Z a–z 0–9 . _ : -`). The same key with the same body within 24 hours replays the first response, marked `Idempotent-Replayed: true`, instead of minting and billing a second batch. The same key with a different body is answered `422`; a retry that arrives while the first request is still running waits a few seconds for its answer, then gets `409` (`idempotency_in_progress`) with `Retry-After`. The SDK keeps asking for up to a minute, so a call whose first attempt timed out returns the URLs that attempt made.
 
 The SDK sends a generated key (`sdk_<uuid>`) on every `createImageUrls` call, so its own retries — including a `POST` whose connection dropped — are always safe. Pass your own to make retries across processes safe too:
 
@@ -432,7 +432,7 @@ try {
 }
 ```
 
-Retries: `429` and `503` are retried up to `maxRetries` (default 2) with full-jitter exponential backoff, honoring `Retry-After`. A `Retry-After` longer than `maxRetryDelayMs` (default 30 s) is not retried: the call throws at once with `retryAfterSeconds` set, so a `503` with `code: "image_preparation_at_capacity"` (new renders resume at the next midnight UTC) costs one request, not `maxRetries + 1`. Network failures are retried for `GET` and for a `POST` sent under an `Idempotency-Key` (which `createImageUrls` always is); any other `POST` is never duplicated. Configure with `new CarImageClient({ maxRetries, retryBaseDelayMs, maxRetryDelayMs, timeoutMs })` or per call via `{ retries }`.
+Retries: `429` and `503` are retried up to `maxRetries` (default 2) with full-jitter exponential backoff, honoring `Retry-After`. A `Retry-After` longer than `maxRetryDelayMs` (default 30 s) is not retried: the call throws at once with `retryAfterSeconds` set, so a `503` with `code: "image_preparation_at_capacity"` (new renders resume at the next midnight UTC) costs one request, not `maxRetries + 1`. Network failures are retried for `GET` and for a `POST` sent under an `Idempotency-Key` (which `createImageUrls` always is); any other `POST` is never duplicated. Waiting for a first attempt that is still running (`409` `idempotency_in_progress`) uses up no retry; `maxRetries: 0` turns it off. Configure with `new CarImageClient({ maxRetries, retryBaseDelayMs, maxRetryDelayMs, timeoutMs })` or per call via `{ retries }`.
 
 ## MCP tool definitions
 
