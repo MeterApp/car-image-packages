@@ -52,7 +52,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@meterapp/car-image-sdk": "^1.54.1",
+    "@meterapp/car-image-sdk": "^1.54.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.6.5"
   },
