@@ -156,7 +156,7 @@ export interface PackBatchInput {
   allowPartial?: boolean;
   /** The pack's quality or a lower one; the pack's by default. */
   quality?: PackQuality;
-  /** The market of sale the batch is for (an ISO 3166-1 alpha-2 code such as `AU`); the account default when absent. Recorded and echoed as `appearance`; every image is the default appearance today. */
+  /** The market of sale the batch is for (an ISO 3166-1 alpha-2 code such as `AU`); the account default when absent. A vehicle with an image of its own published for that market is delivered as that market's car, every other vehicle as the default; the answer's `appearance` says which. */
   market?: string;
   /** Receives one POST `pack.batch.completed`, besides the account's endpoints. */
   webhookUrl?: string;
