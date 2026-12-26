@@ -984,11 +984,11 @@ it("reads wheel landmarks through GET /api/v1/images/landmarks with the image's 
     request_id: "landmarks",
   };
   const calls: Array<{ url: string; method: string; body: unknown; headers?: Headers }> = [];
-  const payload = await toolCallPayload([Response.json(answer)], "get_image_landmarks", { vehicle: "veh_78qtwrgh37bkr", view: "side-right", color: "red", width: 1280, height: 720, fit: "cover", shadow: true, format: "webp", market: "GB" }, calls);
+  const payload = await toolCallPayload([Response.json(answer)], "get_image_landmarks", { vehicle: "veh_78qtwrgh37bkr", view: "side-right", color: "red", width: 1280, height: 720, fit: "cover", shadow: false, format: "webp", market: "GB" }, calls);
   expect(payload.result?.isError).not.toBe(true);
   expect(payload.result?.structuredContent).toMatchObject(answer);
   expect(payload.result?.structuredContent?.summary).toContain("2 reviewed wheels in the delivered 1280x720 image");
-  expect(calls).toEqual([{ url: "https://api.test/api/v1/images/landmarks?vehicle=veh_78qtwrgh37bkr&view=side-right&color=red&w=1280&h=720&fit=cover&shadow=1&format=webp&market=GB", method: "GET", body: undefined, headers: expect.any(Headers) }]);
+  expect(calls).toEqual([{ url: "https://api.test/api/v1/images/landmarks?vehicle=veh_78qtwrgh37bkr&view=side-right&color=red&w=1280&h=720&fit=cover&shadow=0&format=webp&market=GB", method: "GET", body: undefined, headers: expect.any(Headers) }]);
   expect(calls[0]?.headers?.get("authorization")).toMatch(/^Bearer /);
 });
 

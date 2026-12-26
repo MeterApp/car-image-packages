@@ -430,9 +430,10 @@ export interface ImageOptions {
   /** Margin, 0–50 percent of the longer side of the trimmed car, or of the stored frame without `trim`. */
   padding?: number;
   /**
-   * A soft ground shadow under the car, drawn from the render's own cut-out
-   * at delivery: semi-transparent on a transparent image, grey on a
-   * `background`. Same vehicle image, no extra count. Car images only, not make logos.
+   * The soft ground shadow under the car, on by default; `false` leaves it out.
+   * Drawn from the render's own cut-out at delivery: semi-transparent on a
+   * transparent image, grey on a `background`. Same vehicle image, no extra
+   * count. Car images only, not make logos.
    */
   shadow?: boolean;
   /**
@@ -566,7 +567,7 @@ export interface VehicleDescriptor {
   background?: string;
   trim?: boolean;
   padding?: number;
-  /** Present (true) when a ground shadow was requested. */
+  /** Present (false) when the ground shadow was turned off. */
   shadow?: boolean;
   /** The saved license plate the image wears, when one was asked for. */
   plate?: string;

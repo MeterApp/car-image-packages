@@ -247,7 +247,8 @@ export function imageSearchParams(params: ImageParams): URLSearchParams {
   if (params.framing) search.set("framing", params.framing);
   if (params.trim) search.set("trim", "1");
   if (params.padding) search.set("padding", String(params.padding));
-  if (params.shadow) search.set("shadow", "1");
+  // On by default: only turning it off is spelled, so one image is one URL.
+  if (params.shadow === false) search.set("shadow", "0");
   if (params.plate) search.set("plate", params.plate);
   if (params.format) search.set("format", params.format);
   if (params.market !== undefined) search.set("market", normalizeMarket(params.market));
@@ -272,7 +273,7 @@ export function imageRequestBody(params: ImageParams): ImageRequestBody {
   if (params.framing) body.framing = params.framing;
   if (params.trim) body.trim = true;
   if (params.padding) body.padding = params.padding;
-  if (params.shadow) body.shadow = true;
+  if (params.shadow === false) body.shadow = false;
   if (params.plate) body.plate = params.plate;
   if (params.format) body.format = params.format;
   if (params.market !== undefined) body.market = normalizeMarket(params.market);

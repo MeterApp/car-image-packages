@@ -177,7 +177,7 @@ importers:
   packages/cli:
     dependencies:
       '@meterapp/car-image-sdk':
-        specifier: ^1.54.2
+        specifier: ^1.55.0
         version: link:../sdk
       '@modelcontextprotocol/server':
         specifier: ^2.4.0
