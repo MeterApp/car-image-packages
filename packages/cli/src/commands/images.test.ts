@@ -114,7 +114,8 @@ describe("vehicle and color flags", () => {
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8" })).not.toHaveProperty("market");
   });
 
-  it("asks for a ground shadow with --shadow, and for none without it", () => {
+  it("turns the default ground shadow off with --no-shadow, and says nothing without it", () => {
+    expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8", shadow: false })).toMatchObject({ shadow: false });
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8", shadow: true })).toMatchObject({ shadow: true });
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8" })).not.toHaveProperty("shadow");
   });

@@ -685,13 +685,13 @@ describe("CarImageClient", () => {
     };
     const unavailable = { data: { ...available.data, view: "front", drive: "default", image: null, wheels: { status: "unavailable", reason: "not_annotated" } }, request_id: "landmarks_2" };
     const { instance, calls } = client([Response.json(available), Response.json(unavailable), problem(404, "Vehicle not found", "no match", { code: "vehicle_not_found" })]);
-    const params = { vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", width: 1280, height: 720, fit: "cover", trim: true, padding: 4, shadow: true, format: "webp", market: "gb" } as const;
+    const params = { vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", width: 1280, height: 720, fit: "cover", trim: true, padding: 4, shadow: false, format: "webp", market: "gb" } as const;
     const answer = await instance.getImageLandmarks(params);
     expect(answer).toEqual(available);
     if (answer.data.wheels.status === "available") expect(answer.data.wheels.items[0]?.centre).toEqual({ x: 1001.5, y: 540 });
     // The same query the image itself is asked for with, on the landmarks path.
     const image = new URL("https://api.example.test/api/v1/images/car");
-    image.search = new URLSearchParams({ vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", w: "1280", h: "720", fit: "cover", trim: "1", padding: "4", shadow: "1", format: "webp", market: "GB" }).toString();
+    image.search = new URLSearchParams({ vehicle: "veh_395yw8tn73ff8", view: "side", color: "red", w: "1280", h: "720", fit: "cover", trim: "1", padding: "4", shadow: "0", format: "webp", market: "GB" }).toString();
     expect(calls[0]?.url).toBe(`https://api.example.test/api/v1/images/landmarks${image.search}`);
     expect(calls[0]?.headers.get("authorization")).toBe("Bearer cimg_testkey_0123456789abcdef0123456789abc");
     const missing = await instance.getImageLandmarks({ make: "Porsche", model: "911", year: 2024, view: "front" });

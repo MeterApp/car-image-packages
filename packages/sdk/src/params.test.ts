@@ -42,10 +42,10 @@ describe("params", () => {
     const params = { make: "a", model: "b", year: 2000, width: 600, height: 400, fit: "cover" as const, background: "#F4F4F4", trim: true, padding: 8, format: "auto" as const };
     expect(imageSearchParams(params).toString()).toBe("make=a&model=b&year=2000&w=600&h=400&fit=cover&background=F4F4F4&trim=1&padding=8&format=auto");
     expect(imageRequestBody(params)).toEqual({ make: "a", model: "b", year: 2000, width: 600, height: 400, fit: "cover", background: "#F4F4F4", trim: true, padding: 8, format: "auto" });
-    const shadowed = { make: "a", model: "b", year: 2000, trim: true, shadow: true, format: "webp" as const };
-    expect(imageSearchParams(shadowed).toString()).toBe("make=a&model=b&year=2000&trim=1&shadow=1&format=webp");
-    expect(imageRequestBody(shadowed)).toEqual({ make: "a", model: "b", year: 2000, trim: true, shadow: true, format: "webp" });
-    expect(imageSearchParams({ make: "a", model: "b", year: 2000, shadow: false }).has("shadow")).toBe(false);
+    const shadowed = { make: "a", model: "b", year: 2000, trim: true, shadow: false, format: "webp" as const };
+    expect(imageSearchParams(shadowed).toString()).toBe("make=a&model=b&year=2000&trim=1&shadow=0&format=webp");
+    expect(imageRequestBody(shadowed)).toEqual({ make: "a", model: "b", year: 2000, trim: true, shadow: false, format: "webp" });
+    expect(imageSearchParams({ make: "a", model: "b", year: 2000, shadow: true }).has("shadow")).toBe(false);
     // Padding without trim pads the stored frame.
     expect(imageSearchParams({ make: "a", model: "b", year: 2000, padding: 8 }).get("padding")).toBe("8");
     expect(imageRequestBody({ make: "a", model: "b", year: 2000, padding: 8 }).padding).toBe(8);
