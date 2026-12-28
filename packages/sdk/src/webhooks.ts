@@ -17,6 +17,7 @@ export const WEBHOOK_EVENT_TYPES = [
   "image.issue_resolved",
   "image.replaced",
   "vehicle.available",
+  "vehicle.matched",
   "pack.batch.completed",
   "pack.exhausted",
   "pack.export.ready",
