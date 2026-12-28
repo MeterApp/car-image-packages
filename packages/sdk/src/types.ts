@@ -2096,6 +2096,58 @@ export interface CountedVehicleImagesResponse {
   request_id: string;
 }
 
+/** `listHostedImageLoads`: one UTC month of the hosted images the organization's pages loaded, a page at a time. */
+export interface HostedImageLoadsParams {
+  /** `YYYY-MM`, not in the future. Default: the current UTC month. */
+  month?: string;
+  /** Images per page, 1 to 1000. Default 100. */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string;
+}
+
+/**
+ * One hosted image (a vehicle in one view and color) and how often its hosted
+ * URLs loaded in the month. Every size, format and other option of the image
+ * is added together.
+ */
+export interface HostedImageLoads {
+  vehicle_id: VehicleId;
+  /** Null when the catalog no longer lists the vehicle and the load did not name it. */
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  view: View;
+  /** The color the URL names; null when it names none (the default color). */
+  color: string | null;
+  /** Loads by everything that is not a known crawler, link preview or monitor. */
+  loads: number;
+  /** Loads by crawlers, link previews and monitors, told by their user agent. Not in `loads`. */
+  bot_loads: number;
+  /** `YYYY-MM-DD` (UTC): the last day in the month with a load of either kind. */
+  last_loaded_on: string;
+}
+
+/** `GET /api/v1/account/hosted-images` and the `list_hosted_image_loads` tool: most loaded first. */
+export interface HostedImageLoadsResponse {
+  data: HostedImageLoads[];
+  period: {
+    /** ISO 8601 start of the UTC month. */
+    month_start: string;
+    /** ISO 8601 start of the next UTC month. */
+    month_end: string;
+  };
+  /** Hosted images loaded in the month. */
+  total: number;
+  /** The month's `loads` over every image, not only this page. */
+  total_loads: number;
+  /** The month's `bot_loads` over every image, not only this page. */
+  total_bot_loads: number;
+  /** Pass as `cursor` for the next page; null on the last page. */
+  next_cursor: string | null;
+  request_id: string;
+}
+
 export interface AccountResponse {
   data: {
     /** The organization this credential acts for, with the caller's role; absent on servers before organizations. */

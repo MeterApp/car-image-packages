@@ -237,6 +237,36 @@ describe("car-image get and url with vehicle ids and hex paint", () => {
     expect(await run(["whoami", "bogus"])).toBe(2);
   });
 
+  it("lists hosted image loads with whoami loads", async () => {
+    const page = (next: string | null) => () => Response.json({ ...{
+      data: [
+        { vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "front-3-4", color: "red", loads: 1200, bot_loads: 30, last_loaded_on: "2026-12-20" },
+        { vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "side", color: null, loads: 0, bot_loads: 4, last_loaded_on: "2026-12-06" },
+      ],
+      period: { month_start: "2026-12-01T00:00:00.000Z", month_end: "2027-01-01T00:00:00.000Z" },
+      total: 42,
+      total_loads: 1500,
+      total_bot_loads: 34,
+      next_cursor: "c2",
+      request_id: "r",
+    }, next_cursor: next });
+    const { fetchImpl, seen } = mockFetch([page("c2"), page(null)]);
+    expect(await run(["whoami", "loads", "--month", "2026-12", "--limit", "2", "--cursor", "c1"], fetchImpl)).toBe(0);
+    const url = new URL(seen[0]!.url);
+    expect(url.pathname).toBe("/api/v1/account/hosted-images");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ month: "2026-12", limit: "2", cursor: "c1" });
+    const text = out.join("");
+    expect(text).toContain("Hosted images loaded in 2026-12: 42");
+    expect(text).toContain("2024 toyota camry");
+    expect(text).toContain("(default)");
+    expect(text).toContain("car-image whoami loads --month 2026-12 --limit 2 --cursor c2");
+    out = [];
+    expect(await run(["whoami", "loads", "--json"], fetchImpl)).toBe(0);
+    expect(JSON.parse(out.join("")).total_loads).toBe(1500);
+    expect(await run(["whoami", "loads", "--month", "2026-13"])).toBe(2);
+    expect(seen).toHaveLength(2);
+  });
+
   it("lists the month's counted vehicle images with whoami images", async () => {
     const page = (next: string | null) => () =>
       Response.json({

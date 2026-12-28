@@ -25,7 +25,10 @@ export const whoamiCommand: CommandDefinition = {
     "  at most 400 days apart. Free; needs the account:read scope\n" +
     "car-image whoami images [--month <YYYY-MM>] [--limit <n>] [--cursor <cursor>] [--json]\n" +
     "  images: the vehicle images counted toward the allowance in one UTC month (default: this month), oldest first.\n" +
-    "  --limit 1-1000 per page (default 100); pass the printed next cursor as --cursor for the next page. Free; needs the account:read scope",
+    "  --limit 1-1000 per page (default 100); pass the printed next cursor as --cursor for the next page. Free; needs the account:read scope\n" +
+    "car-image whoami loads [--month <YYYY-MM>] [--limit <n>] [--cursor <cursor>] [--json]\n" +
+    "  loads: how often each hosted image loaded in one UTC month (default: this month), most loaded first, crawler loads apart.\n" +
+    "  Counts start on 2026-12-05 and are updated every hour. Same --limit and --cursor as images. Free; needs the account:read scope",
   async run(ctx: CommandContext): Promise<number> {
     const { io, clientContext } = ctx;
     if (!clientContext.apiKey) {
@@ -34,7 +37,8 @@ export const whoamiCommand: CommandDefinition = {
     const sub = ctx.args.positionals[0];
     if (sub === "campaigns") return runCampaigns(ctx);
     if (sub === "images") return runCountedImages(ctx);
-    if (sub !== undefined) throw new CliError(`Unknown whoami command "${sub}". Use campaigns or images, or no subcommand for the account.`, 2);
+    if (sub === "loads") return runHostedImageLoads(ctx);
+    if (sub !== undefined) throw new CliError(`Unknown whoami command "${sub}". Use campaigns, images or loads, or no subcommand for the account.`, 2);
     const account = await clientContext.client.account();
     if (io.json) {
       printJson(io, { ...account, key_source: clientContext.keySource, base_url: clientContext.baseUrl });
@@ -128,18 +132,20 @@ async function runCampaigns(ctx: CommandContext): Promise<number> {
   return 0;
 }
 
-/** `car-image whoami images`: GET /api/v1/account/vehicle-images, one page as a table. */
-async function runCountedImages(ctx: CommandContext): Promise<number> {
-  const { io, clientContext } = ctx;
+/** --month, --limit and --cursor of `whoami images` and `whoami loads`. */
+function monthPageFlags(ctx: CommandContext) {
   const month = flagString(ctx.args.flags, "month");
   if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new CliError(`Option --month must be YYYY-MM (received "${month}")`, 2);
   const limit = flagInteger(ctx.args.flags, "limit", { min: 1, max: 1000 });
   const cursor = flagString(ctx.args.flags, "cursor");
-  const result = await clientContext.client.listCountedImages({
-    ...(month !== undefined ? { month } : {}),
-    ...(limit !== undefined ? { limit } : {}),
-    ...(cursor ? { cursor } : {}),
-  });
+  return { limit, cursor, params: { ...(month !== undefined ? { month } : {}), ...(limit !== undefined ? { limit } : {}), ...(cursor ? { cursor } : {}) } };
+}
+
+/** `car-image whoami images`: GET /api/v1/account/vehicle-images, one page as a table. */
+async function runCountedImages(ctx: CommandContext): Promise<number> {
+  const { io, clientContext } = ctx;
+  const { limit, cursor, params } = monthPageFlags(ctx);
+  const result = await clientContext.client.listCountedImages(params);
   if (io.json) {
     printJson(io, result);
     return 0;
@@ -166,5 +172,38 @@ async function runCountedImages(ctx: CommandContext): Promise<number> {
     )}\n`
   );
   if (result.next_cursor) io.stdout(`\nNext page: car-image whoami images --month ${shown}${limit !== undefined ? ` --limit ${limit}` : ""} --cursor ${result.next_cursor}\n`);
+  return 0;
+}
+
+/** `car-image whoami loads`: GET /api/v1/account/hosted-images, one page as a table. */
+async function runHostedImageLoads(ctx: CommandContext): Promise<number> {
+  const { io, clientContext } = ctx;
+  const { limit, cursor, params } = monthPageFlags(ctx);
+  const result = await clientContext.client.listHostedImageLoads(params);
+  if (io.json) {
+    printJson(io, result);
+    return 0;
+  }
+  const shown = result.period.month_start.slice(0, 7);
+  io.stdout(`Hosted images loaded in ${shown}: ${formatInteger(result.total)}  (${formatInteger(result.total_loads)} loads, ${formatInteger(result.total_bot_loads)} more by crawlers and monitors)\n`);
+  if (result.data.length === 0) {
+    if (!io.quiet) io.stdout(cursor ? "\nNo more hosted images on this page.\n" : "\nNo hosted image loads counted in this month. Counts start on 2026-12-05 and are updated every hour.\n");
+    return 0;
+  }
+  io.stdout(
+    `\n${table(
+      result.data.map((row) => [
+        formatInteger(row.loads),
+        formatInteger(row.bot_loads),
+        [row.year, row.make, row.model].filter((part) => part !== null).join(" "),
+        row.view,
+        row.color ?? "(default)",
+        row.last_loaded_on,
+        row.vehicle_id,
+      ]),
+      ["Loads", "Crawlers", "Vehicle", "View", "Color", "Last loaded (UTC)", "Id"]
+    )}\n`
+  );
+  if (result.next_cursor) io.stdout(`\nNext page: car-image whoami loads --month ${shown}${limit !== undefined ? ` --limit ${limit}` : ""} --cursor ${result.next_cursor}\n`);
   return 0;
 }
