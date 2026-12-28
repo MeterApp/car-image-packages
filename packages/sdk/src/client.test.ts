@@ -1074,6 +1074,33 @@ describe("campaign tracking", () => {
     await expect(instance.getCampaignUsage({ from: new Date("nope") })).rejects.toThrow(RangeError);
   });
 
+  it("listHostedImageLoads reads GET /api/v1/account/hosted-images a page at a time", async () => {
+    const page = {
+      data: [
+        { vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "front-3-4", color: "red", loads: 1200, bot_loads: 30, last_loaded_on: "2026-12-20" },
+        { vehicle_id: "veh_395yw8tn73ff8", make: "toyota", model: "camry", year: 2024, view: "side", color: null, loads: 0, bot_loads: 4, last_loaded_on: "2026-12-06" },
+      ],
+      period: { month_start: "2026-12-01T00:00:00.000Z", month_end: "2027-01-01T00:00:00.000Z" },
+      total: 42,
+      total_loads: 1500,
+      total_bot_loads: 34,
+      next_cursor: "c2",
+      request_id: "r",
+    };
+    const { instance, calls, fetchImpl } = client([Response.json(page), Response.json({ ...page, next_cursor: null })]);
+    const result = await instance.listHostedImageLoads({ month: "2026-12", limit: 2, cursor: "c1" });
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe("/api/v1/account/hosted-images");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ month: "2026-12", limit: "2", cursor: "c1" });
+    expect(result.data[0]).toMatchObject({ loads: 1200, bot_loads: 30 });
+    expect(result.total_loads).toBe(1500);
+    await instance.listHostedImageLoads();
+    expect(calls[1]!.url).toBe("https://api.example.test/api/v1/account/hosted-images");
+    await expect(instance.listHostedImageLoads({ month: "2026-13" })).rejects.toThrow(RangeError);
+    await expect(instance.listHostedImageLoads({ limit: 1001 })).rejects.toThrow(RangeError);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("listCountedImages reads GET /api/v1/account/vehicle-images a page at a time", async () => {
     const page = {
       data: [

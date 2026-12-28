@@ -24,6 +24,8 @@ import {
   type MembersResponse,
   type CountedImagesParams,
   type CountedVehicleImagesResponse,
+  type HostedImageLoadsParams,
+  type HostedImageLoadsResponse,
   type BuildingResponse,
   type PlanCheckoutResponse,
   type PlanInterval,
@@ -268,6 +270,21 @@ export interface WaitForImageOptions extends RequestOptions, ImageQueueOptions {
   maxIntervalMs?: number;
   /** Called each time the image is still in the queue, with the estimate. */
   onQueued?: (queued: QueuedImage) => void;
+}
+
+/** The query of a month read a page at a time (`listCountedImages`, `listHostedImageLoads`): `?month=…&limit=…&cursor=…`, or "" for the defaults. */
+function monthPageQuery(params: { month?: string; limit?: number; cursor?: string }): string {
+  const search = new URLSearchParams();
+  if (params.month !== undefined && params.month !== "") {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) throw new RangeError("month must be YYYY-MM");
+    search.set("month", params.month);
+  }
+  if (params.limit !== undefined) {
+    if (!Number.isInteger(params.limit) || params.limit < 1 || params.limit > 1000) throw new RangeError("limit must be an integer from 1 to 1000");
+    search.set("limit", String(params.limit));
+  }
+  if (params.cursor !== undefined && params.cursor !== "") search.set("cursor", params.cursor);
+  return search.size ? `?${search}` : "";
 }
 
 /** A `getCampaignUsage` bound: a Date as an ISO timestamp, a string as given. */
@@ -1322,19 +1339,20 @@ export class CarImageClient {
    * `cursor` for the next page. Needs `account:read`; free.
    */
   async listCountedImages(params: CountedImagesParams = {}, options: RequestOptions = {}): Promise<CountedVehicleImagesResponse> {
-    const search = new URLSearchParams();
-    if (params.month !== undefined && params.month !== "") {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) throw new RangeError("month must be YYYY-MM");
-      search.set("month", params.month);
-    }
-    if (params.limit !== undefined) {
-      if (!Number.isInteger(params.limit) || params.limit < 1 || params.limit > 1000) throw new RangeError("limit must be an integer from 1 to 1000");
-      search.set("limit", String(params.limit));
-    }
-    if (params.cursor !== undefined && params.cursor !== "") search.set("cursor", params.cursor);
-    const query = search.size ? `?${search}` : "";
-    const response = await this.send(`/api/v1/account/vehicle-images${query}`, options);
+    const response = await this.send(`/api/v1/account/vehicle-images${monthPageQuery(params)}`, options);
     return this.json<CountedVehicleImagesResponse>(response);
+  }
+
+  /**
+   * GET /api/v1/account/hosted-images — how often each hosted image of the
+   * organization loaded in one UTC month (default: this month), most loaded
+   * first, with crawler loads apart. Counts are updated every hour and start
+   * on 2026-12-05; a copy a browser already holds is not a load. Pass
+   * `next_cursor` back as `cursor` for the next page. Needs `account:read`; free.
+   */
+  async listHostedImageLoads(params: HostedImageLoadsParams = {}, options: RequestOptions = {}): Promise<HostedImageLoadsResponse> {
+    const response = await this.send(`/api/v1/account/hosted-images${monthPageQuery(params)}`, options);
+    return this.json<HostedImageLoadsResponse>(response);
   }
 
   // ------------------------------------------------------------- webhooks

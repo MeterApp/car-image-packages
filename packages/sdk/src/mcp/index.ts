@@ -158,6 +158,7 @@ export const MCP_TOOLSETS = {
     "list_members",
     "list_webhooks",
     "list_counted_images",
+    "list_hosted_image_loads",
     "list_requests",
     "request_vehicle",
     "get_request",
@@ -579,6 +580,15 @@ export const MCP_TOOL_SCHEMAS = {
   list_members: z.object({}),
   list_webhooks: z.object({}),
   list_counted_images: z.object({
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM")
+      .optional()
+      .describe("The UTC month, YYYY-MM, not in the future. Omit for the current month."),
+    limit: z.coerce.number().int().min(1).max(1000).optional().describe("Images per page, 1-1000. Default 100."),
+    cursor: z.string().min(1).max(2048).optional().describe("next_cursor from the previous page, to read the next one."),
+  }),
+  list_hosted_image_loads: z.object({
     month: z
       .string()
       .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM")
@@ -1441,6 +1451,15 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
     next_cursor: z.string().nullable().optional(),
     request_id: z.string().optional(),
   }),
+  list_hosted_image_loads: z.looseObject({
+    data: z.array(z.looseObject({ vehicle_id: z.string(), view: z.string(), loads: z.number(), bot_loads: z.number() })),
+    period: z.looseObject({ month_start: z.string(), month_end: z.string() }).optional(),
+    total: z.number().optional(),
+    total_loads: z.number().optional(),
+    total_bot_loads: z.number().optional(),
+    next_cursor: z.string().nullable().optional(),
+    request_id: z.string().optional(),
+  }),
   list_members: z.looseObject({
     data: z.looseObject({
       organization: organizationSchema,
@@ -1701,6 +1720,23 @@ export function countedImagesSummary(result: { data: readonly unknown[]; total: 
   const count = (n: number) => `${n} vehicle image${n === 1 ? "" : "s"}`;
   const page = result.next_cursor ? ` This page lists ${result.data.length}, oldest first; pass next_cursor as cursor for the next page.` : "";
   return `${count(result.total)} counted toward the allowance in ${month}.${page}`;
+}
+
+/** The one-line summary both servers put above list_hosted_image_loads. */
+export function hostedImageLoadsSummary(result: {
+  data: readonly unknown[];
+  total: number;
+  total_loads: number;
+  total_bot_loads: number;
+  period: { month_start: string };
+  next_cursor: string | null;
+}): string {
+  const month = result.period.month_start.slice(0, 7);
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (result.total === 0) return `No hosted image loads counted in ${month}. Counts cover hosted URLs only, start on 2026-12-05 and are updated every hour.`;
+  const bots = result.total_bot_loads ? `, plus ${count(result.total_bot_loads, "load")} by crawlers and monitors` : "";
+  const page = result.next_cursor ? ` This page lists ${result.data.length}, most loaded first; pass next_cursor as cursor for the next page.` : "";
+  return `${count(result.total, "hosted image")} loaded ${count(result.total_loads, "time")} in ${month}${bots}.${page}`;
 }
 
 /** The one-line summary both servers put above list_webhooks. */
@@ -2105,6 +2141,15 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
       "Free. Read only: lists the vehicle images this organization has counted toward its monthly allowance in one UTC month (default: the current month), oldest first: each vehicle (make, model, year, view, color, package, market, vehicle id) or make logo, with when it was first counted. total is the month's count, the same number get_account reports as vehicle images used. Paginated: pass next_cursor back as cursor until it is null.",
     inputSchema: MCP_TOOL_SCHEMAS.list_counted_images,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.list_counted_images,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  list_hosted_image_loads: {
+    name: "list_hosted_image_loads",
+    title: "List hosted image loads",
+    description:
+      "Free. Read only: lists how often each hosted image of this organization loaded in one UTC month (default: the current month), most loaded first: vehicle id, make, model, year, view, color (null when the URL names none), loads, bot_loads (crawlers, link previews and monitors, not in loads) and the last day it loaded. Sizes and formats of one image are added together. Covers hosted URLs (/i/...) only, from 2026-12-05, updated every hour; a copy a browser already holds is not a load. Paginated: pass next_cursor back as cursor until it is null.",
+    inputSchema: MCP_TOOL_SCHEMAS.list_hosted_image_loads,
+    outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.list_hosted_image_loads,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   list_webhooks: {

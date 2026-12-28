@@ -8,6 +8,7 @@ import {
   MCP_TOOLS,
   MCP_TOOLSETS,
   countedImagesSummary,
+  hostedImageLoadsSummary,
   MCP_UNLISTED_TOOLS,
   MCP_DOCUMENTED_EXTRAS,
   MCP_TOOLSET_NAMES,
@@ -42,13 +43,13 @@ import {
 import { IDEMPOTENCY_KEY_PATTERN, IMAGE_QUERY_ALIASES, MAX_CHECK_VIEWS_VEHICLES } from "./types.js";
 
 describe("MCP tool definitions", () => {
-  it("exposes all 43 tools with agent-grade descriptions", () => {
+  it("exposes all 44 tools with agent-grade descriptions", () => {
     expect(Object.keys(MCP_TOOLS).sort()).toEqual(
       [
         "create_car_image_urls",
         "describe_api",
         "get_pricing", "search_help", "create_checkout_link", "get_billing_link",
-        "purchase_plan", "pay_invoice", "checkout_status", "list_members", "list_webhooks", "list_counted_images",
+        "purchase_plan", "pay_invoice", "checkout_status", "list_members", "list_webhooks", "list_counted_images", "list_hosted_image_loads",
         "get_account",
         "get_car_image",
       "get_make_logo",
@@ -524,6 +525,7 @@ describe("MCP tool definitions", () => {
       "list_members",
       "list_webhooks",
       "list_counted_images",
+      "list_hosted_image_loads",
     ]);
     // A toolset's instructions never name a tool its server does not have.
     for (const toolset of MCP_TOOLSET_NAMES) {
@@ -932,6 +934,28 @@ describe("membersSummary", () => {
       "Acme: 2 members, 1 team. Invites, removals and role changes are made on the dashboard by a person."
     );
     expect(MCP_TOOLS.list_members.annotations?.readOnlyHint).toBe(true);
+  });
+});
+
+describe("hostedImageLoadsSummary", () => {
+  const period = { month_start: "2026-12-01T00:00:00.000Z" };
+
+  it("states the month's loads, crawlers apart, and how to page", () => {
+    expect(hostedImageLoadsSummary({ data: [{}, {}], total: 42, total_loads: 1500, total_bot_loads: 34, period, next_cursor: "c2" })).toBe(
+      "42 hosted images loaded 1500 times in 2026-12, plus 34 loads by crawlers and monitors. This page lists 2, most loaded first; pass next_cursor as cursor for the next page."
+    );
+    expect(hostedImageLoadsSummary({ data: [{}], total: 1, total_loads: 1, total_bot_loads: 0, period, next_cursor: null })).toBe("1 hosted image loaded 1 time in 2026-12.");
+    expect(hostedImageLoadsSummary({ data: [], total: 0, total_loads: 0, total_bot_loads: 0, period, next_cursor: null })).toContain("No hosted image loads counted in 2026-12.");
+  });
+
+  it("is a free read-only tool on all, not core", () => {
+    const tool = MCP_TOOLS.list_hosted_image_loads;
+    expect(tool.description.startsWith("Free.")).toBe(true);
+    expect(tool.annotations?.readOnlyHint).toBe(true);
+    expect(MCP_TOOLSETS.all).toContain("list_hosted_image_loads");
+    expect(MCP_TOOLSETS.core).not.toContain("list_hosted_image_loads");
+    expect(tool.inputSchema.parse({ month: "2026-12", limit: "50" })).toEqual({ month: "2026-12", limit: 50 });
+    expect(tool.inputSchema.safeParse({ month: "2026-13" }).success).toBe(false);
   });
 });
 

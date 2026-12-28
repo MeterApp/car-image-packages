@@ -10,6 +10,7 @@ import {
   accountSummary,
   membersSummary,
   countedImagesSummary,
+  hostedImageLoadsSummary,
   webhooksSummary,
   checkSummary,
   errorToolResult,
@@ -437,6 +438,11 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
   register("list_counted_images", async (input) => {
     const result = await client.listCountedImages({ month: input.month, limit: input.limit, cursor: input.cursor });
     return jsonToolResult({ ...result }, countedImagesSummary(result));
+  });
+
+  register("list_hosted_image_loads", async (input) => {
+    const result = await client.listHostedImageLoads({ month: input.month, limit: input.limit, cursor: input.cursor });
+    return jsonToolResult({ ...result }, hostedImageLoadsSummary(result));
   });
 
   register("list_webhooks", async () => {
