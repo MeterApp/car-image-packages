@@ -36,7 +36,7 @@ export interface PricingPlan {
   code: string; monthly_cents: number | null; yearly_cents: number | null; included_credits: number;
   images_per_month?: number | null; vehicles_per_month: number | null; rate_limit_per_minute: number;
 }
-/** A one-time Image Pack as `add_ons[]` lists it: its images may be self-hosted for good. */
+/** A one-time Image Pack or Vehicle Pack as `add_ons[]` lists it: its images may be self-hosted for good. `checkout_url` opens Stripe Checkout without an account; the buyer adds the pack at /claim-pack, signed in with the verified email they paid with. */
 export interface PricingAddOn {
   id: string; name: string; price: number; unit: string;
   images?: number; quality?: "standard" | "enhanced" | "premium"; one_time?: boolean; self_host?: string;
