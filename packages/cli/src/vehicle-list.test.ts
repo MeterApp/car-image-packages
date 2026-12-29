@@ -56,6 +56,16 @@ describe("parseVehicleList", () => {
     ]);
   });
 
+  it("sends a package column beside an id or a name, and keeps its answer clear of it", () => {
+    const list = parseVehicleList("vehicle_id,make,model,year,package\nveh_395yw8tn73ff8,,,,iroc-z\n,Lexus,IS,2022,F Sport\n,Kia,EV6,2024,\n");
+    expect(list.entries).toEqual([
+      { vehicle: "veh_395yw8tn73ff8", package: "iroc-z" },
+      { make: "Lexus", model: "IS", year: "2022", package: "F Sport" },
+      { make: "Kia", model: "EV6", year: "2024" },
+    ]);
+    expect(answerColumns(list).at(-1)).toBe("check_package");
+  });
+
   it("reads rows without a header as make, model, year and ref", () => {
     const list = parseVehicleList("Toyota,Corolla,2019,sku-9\nHonda,Civic,2020,sku-10\n");
     expect(list.header).toEqual(["make", "model", "year", "ref"]);

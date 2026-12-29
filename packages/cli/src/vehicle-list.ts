@@ -18,11 +18,12 @@ export interface VehicleList {
 }
 
 /** Header spellings of each field, after lowercasing and turning spaces and hyphens into underscores. */
-const COLUMNS: Record<"make" | "model" | "year" | "vehicle" | "ref", readonly string[]> = {
+const COLUMNS: Record<"make" | "model" | "year" | "vehicle" | "package" | "ref", readonly string[]> = {
   make: ["make", "brand", "manufacturer"],
   model: ["model"],
   year: ["year", "model_year"],
   vehicle: ["vehicle", "vehicle_id"],
+  package: ["package"],
   ref: ["ref"],
 };
 
@@ -110,7 +111,7 @@ function fromCsv(text: string): VehicleList {
   if (!first) throw new CliError("The file has no rows", 2);
   const named = first.map(columnKey);
   const find = (field: keyof typeof COLUMNS) => named.findIndex((name) => COLUMNS[field].includes(name));
-  let columns = { make: find("make"), model: find("model"), year: find("year"), vehicle: find("vehicle"), ref: find("ref") };
+  let columns = { make: find("make"), model: find("model"), year: find("year"), vehicle: find("vehicle"), package: find("package"), ref: find("ref") };
   let header = first;
   let rows = table.slice(1);
   if (columns.make < 0 && columns.model < 0 && columns.vehicle < 0) {
@@ -122,7 +123,7 @@ function fromCsv(text: string): VehicleList {
         "For example: make,model,year,ref. A ref column (your row id or SKU) is echoed back beside each answer."
       );
     }
-    columns = { make: 0, model: 1, year: 2, vehicle: -1, ref: first.length > 3 ? 3 : -1 };
+    columns = { make: 0, model: 1, year: 2, vehicle: -1, package: -1, ref: first.length > 3 ? 3 : -1 };
     header = ["make", "model", "year", ...(first.length > 3 ? ["ref"] : [])];
     rows = table;
   }
@@ -140,6 +141,9 @@ function fromCsv(text: string): VehicleList {
       if (model !== undefined) entry.model = model;
       if (year !== undefined) entry.year = year;
     }
+    // Sent as the file has it: the check ignores a value the vehicle has no package for.
+    const appearancePackage = cell(row, columns.package);
+    if (appearancePackage !== undefined) entry.package = appearancePackage;
     const ref = cell(row, columns.ref);
     if (ref !== undefined) entry.ref = ref;
     return entry;
@@ -157,7 +161,7 @@ export function parseVehicleList(text: string, format?: "csv" | "json"): Vehicle
 
 /**
  * Answer columns a CSV gains, after the file's own; one the file already has is prefixed with `check_`.
- * `package` is the appearance package the row's name ended in: `vehicle_id` alone is the car without it.
+ * `package` is the appearance package the row asked for, by its own `package` or the end of its name: `vehicle_id` alone is the car without it.
  */
 const ANSWER_COLUMNS = ["status", "vehicle_id", "catalog_make", "catalog_model", "catalog_year", "match", "reason", "suggested_vehicle_id", "suggestions", "error", "package"] as const;
 /** The columns a check with `--views` adds: prepared views (0-9), the missing ones and the verified ones, space-separated. */

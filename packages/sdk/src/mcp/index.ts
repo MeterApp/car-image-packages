@@ -339,6 +339,7 @@ const checkEntrySchema = z.object({
   year: z.coerce.number().int().optional().describe("Model year, e.g. 2018."),
   ref: z.coerce.string().max(200).optional().describe("Your id for the entry (a row, a SKU), echoed back with its answer."),
   market: z.string().max(80).optional().describe("This entry's own market of sale (a two-letter country code), when it differs from the list's market. Any other value is ignored."),
+  package: z.string().max(120).optional().describe("Appearance package, by its slug such as f-sport or iroc-z, beside vehicle or make, model and year. One the vehicle does not have is ignored: the answer has no vehicle.package."),
 });
 
 /**
@@ -1365,7 +1366,7 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
               year: z.number().int(),
               /** The rule that read the name: exact, or a looser one (alias, trim, fuzzy…). */
               match: z.string(),
-              /** The appearance package the entry's model name ended in, and its maker's name; the id alone is the vehicle without it. */
+              /** The appearance package the entry's package or model name asked for, and its maker's name; the id alone is the vehicle without it. */
               package: z.string().optional(),
               package_name: z.string().optional(),
               image_path: z.string(),
@@ -2216,7 +2217,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   check_vehicles: {
     name: "check_vehicles",
     title: "Check which vehicles the catalog carries",
-    description: `Free. Check a list of up to ${MAX_MCP_CHECK_VEHICLES} vehicles in one call before rendering any: which ones the catalog carries and under which vehicle id. Send each as the list spells it ({make, model, year}) or as a stored id ({vehicle}), with an optional ref that is echoed back. Each entry is read exactly as get_car_image would read it and answered as match (vehicle.id is the id to store and render by; vehicle.match is exact, or the looser rule that read the name; pass vehicle.package, when there is one, as package beside the id), suggestion (not in the catalog as named; suggestions are real vehicles close to it, such as the same model in its nearest year, which is another car: ask the human before using one), miss (nothing close: skip it in every view and color) or invalid (error says what to fix). Use it for a catalog, a spreadsheet or any list of more than a few cars, instead of one lookup or one paid render per car; summary counts each status and the distinct vehicles a backfill would render. With views: true each match also carries views.prepared (0-9) and views.missing, which of its nine camera views are prepared now, and views.verified, the prepared views that are verified (a view not listed has not been verified yet, nothing more); summary.views_complete counts the vehicles with all nine prepared and summary.views_verified those whose every prepared view is verified. A longer list is work for code: car-image check <file>, or client.checkVehicles, ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} vehicles per request.`,
+    description: `Free. Check a list of up to ${MAX_MCP_CHECK_VEHICLES} vehicles in one call before rendering any: which ones the catalog carries and under which vehicle id. Send each as the list spells it ({make, model, year}) or as a stored id ({vehicle}), with an optional package and an optional ref that is echoed back. Each entry is read exactly as get_car_image would read it and answered as match (vehicle.id is the id to store and render by; vehicle.match is exact, or the looser rule that read the name; pass vehicle.package, when there is one, as package beside the id), suggestion (not in the catalog as named; suggestions are real vehicles close to it, such as the same model in its nearest year, which is another car: ask the human before using one), miss (nothing close: skip it in every view and color) or invalid (error says what to fix). Use it for a catalog, a spreadsheet or any list of more than a few cars, instead of one lookup or one paid render per car; summary counts each status and the distinct vehicles a backfill would render. With views: true each match also carries views.prepared (0-9) and views.missing, which of its nine camera views are prepared now, and views.verified, the prepared views that are verified (a view not listed has not been verified yet, nothing more); summary.views_complete counts the vehicles with all nine prepared and summary.views_verified those whose every prepared view is verified. A longer list is work for code: car-image check <file>, or client.checkVehicles, ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} vehicles per request.`,
     inputSchema: MCP_TOOL_SCHEMAS.check_vehicles,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.check_vehicles,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2591,13 +2592,13 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     auth: "bearer",
     credits: "free (10 checks a minute per account)",
     params: [
-      `vehicles: 1-${MAX_CHECK_VEHICLES.toLocaleString("en-US")} entries, each {make, model, year} as your data spells them or {vehicle} (a stored id), plus an optional ref (string or number) echoed back; other fields are ignored`,
+      `vehicles: 1-${MAX_CHECK_VEHICLES.toLocaleString("en-US")} entries, each {make, model, year} as your data spells them or {vehicle} (a stored id), plus an optional package (an appearance package's slug; one the vehicle does not have is ignored) and an optional ref (string or number) echoed back; other fields are ignored`,
       `views: optional boolean; true adds each match's views (prepared 0-9, missing view names, verified view names) and summary.views_complete and views_verified, at most ${MAX_CHECK_VIEWS_VEHICLES} entries`,
       "market: optional; the market of sale the list is for (an ISO 3166-1 alpha-2 code; the account's default when omitted); an entry may carry its own market",
     ],
     returns: "{data:{appearance:{market,scope}, summary:{total,match,suggestion,miss,invalid,distinct_vehicles,views_complete?,views_verified?}, results:[{index, ref?, status:match|suggestion|miss|invalid, vehicle:{id,make,make_name,model,model_name,year,match,package?,package_name?,image_path}|null, reason?:make|model|year|vehicle, suggestions?:[{make,make_name,model,model_name,year,id,image_path}], search?, error?, views?:{prepared,missing,verified}}]}, request_id}",
     errors: [`400 not a list of vehicles, or more than ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} entries (${MAX_CHECK_VIEWS_VEHICLES} with views)`, "401", "413 body over 1 MiB", "429 more than 10 checks a minute (Retry-After)"],
-    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A match with vehicle.package is a car named by its appearance package (camaro-iroc-z in 1987): the id alone is the car without it, so send package=<vehicle.package> beside it, or request its image_path. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
+    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A match with vehicle.package is a car asked for with its appearance package (package iroc-z, or camaro-iroc-z in 1987): the id alone is the car without it, so send package=<vehicle.package> beside it, or request its image_path. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
     sdk: "client.checkVehicles([{ make, model, year, ref }, { vehicle }], { views, market, batchSize, onProgress }) (splits any length)",
     cli: "car-image check vehicles.csv [--views] [--market AU] --out checked.csv",
   },

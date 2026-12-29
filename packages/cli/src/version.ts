@@ -1,4 +1,4 @@
 /** Kept in sync with package.json by `src/version.test.ts`. */
-export const CLI_VERSION = "1.49.0";
+export const CLI_VERSION = "1.50.0";
 export const PACKAGE_NAME = "@meterapp/car-image";
 export const BIN_NAME = "car-image";
