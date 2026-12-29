@@ -125,9 +125,9 @@ Check a catalog once instead of discovering its gaps one 404 at a time in every 
 car-image check inventory.csv --out inventory-checked.csv
 ```
 
-`inventory.csv` needs `make`, `model` and `year` columns in any order (`brand` and `model_year` work too, and your other columns ride along), or a `vehicle` column of ids you stored before; a `ref` column is echoed back. Every row is read exactly as `get` would read it. `inventory-checked.csv` is the same file with the answer beside each row:
+`inventory.csv` needs `make`, `model` and `year` columns in any order (`brand` and `model_year` work too, and your other columns ride along), or a `vehicle` column of ids you stored before; a `package` column names an appearance package (`iroc-z`) and is ignored where the car does not have it; a `ref` column is echoed back. Every row is read exactly as `get` would read it. `inventory-checked.csv` is the same file with the answer beside each row:
 
-- `match`: store `vehicle_id` and render by it, in every view and color (`car-image get --vehicle <id> --view side`). `match` names the rule that read your spelling (`exact`, `alias`, `trim`, `fuzzy`…); the loose ones are worth a glance. `package` is set when your name ended in an appearance package (`iroc-z` for a 1987 Camaro IROC-Z): `vehicle_id` alone is the car without it, so send both (`car-image get --vehicle <id> --package iroc-z`).
+- `match`: store `vehicle_id` and render by it, in every view and color (`car-image get --vehicle <id> --view side`). `match` names the rule that read your spelling (`exact`, `alias`, `trim`, `fuzzy`…); the loose ones are worth a glance. `package` (`check_package` when your file has a `package` column) is set when the row asked for an appearance package the car has, in that column or at the end of the name (`iroc-z` for a 1987 Camaro IROC-Z): `vehicle_id` alone is the car without it, so send both (`car-image get --vehicle <id> --package iroc-z`).
 - `suggestion`: the catalog lacks the vehicle as named, and `suggested_vehicle_id` is the closest real one, often the same model in its nearest year. It is another vehicle: use it only if it is the car you mean.
 - `miss`: nothing close. Skip it in every view and color: the catalog does not carry it.
 - `invalid`: the row cannot be read, and `error` says why.

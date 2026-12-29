@@ -431,6 +431,9 @@ describe("MCP tool definitions", () => {
     // A bad row is the server's to answer as invalid, not a reason to refuse the list.
     const parsed = schema.parse({ vehicles: [{ make: "Mazda", model: "MX-5 Miata", year: "2018", ref: 7, view: "side" }, {}, { vehicle: "f150" }] });
     expect(parsed.vehicles).toEqual([{ make: "Mazda", model: "MX-5 Miata", year: 2018, ref: "7" }, {}, { vehicle: "f150" }]);
+    // A package goes beside an id or a name, as the image tools take it.
+    const packaged = [{ vehicle: "veh_395yw8tn73ff8", package: "iroc-z" }, { make: "Lexus", model: "IS", year: 2022, package: "f-sport" }];
+    expect(schema.parse({ vehicles: packaged }).vehicles).toEqual(packaged);
     expect(MAX_MCP_CHECK_VEHICLES).toBe(100);
     expect(schema.safeParse({ vehicles: Array.from({ length: 101 }, () => ({ vehicle: "veh_395yw8tn73ff8" })) }).success).toBe(false);
     expect(schema.safeParse({ vehicles: [] }).success).toBe(false);

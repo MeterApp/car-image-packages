@@ -1279,6 +1279,13 @@ export interface VehicleCheckEntry {
   ref?: string | number;
   /** The entry's own market of sale, when it differs from the list's ({@link Market}). A value that is not a country code is ignored, like any other column of yours. */
   market?: Market;
+  /**
+   * The appearance package, by its slug (`iroc-z`, `f-sport`), beside `vehicle`
+   * or make, model and year, as an image request takes it. A value the vehicle
+   * has no package for is ignored, like any other column of yours: the answer
+   * then has no `vehicle.package` for it.
+   */
+  package?: string;
   [field: string]: unknown;
 }
 
@@ -1298,8 +1305,9 @@ export interface CheckedVehicle {
   /** `exact` for a catalog spelling or an id; otherwise the rule that read your name. */
   match: VehicleMatchKind;
   /**
-   * The appearance package the entry's model name ended in (`camaro-iroc-z` in
-   * 1987: `iroc-z`), absent for a name without one. `id` alone is the vehicle
+   * The appearance package the entry asked for, in its `package` or at the end
+   * of its model name (`camaro-iroc-z` in 1987: `iroc-z`); absent when it asked
+   * for none the vehicle has. `id` alone is the vehicle
    * without the package: send this as `package` beside it, or request
    * `image_path`, to show it.
    */

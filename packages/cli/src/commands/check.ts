@@ -82,7 +82,7 @@ export const checkCommand: CommandDefinition = {
     const views = viewsFlag === true || typeof viewsFlag === "string";
     const path = ctx.args.positionals[0] ?? (typeof viewsFlag === "string" ? viewsFlag : undefined);
     if (!path) {
-      throw new CliError("Missing the list to check", 2, "Example: car-image check vehicles.csv --out checked.csv (columns make,model,year[,ref], or vehicle for stored ids; - reads stdin)");
+      throw new CliError("Missing the list to check", 2, "Example: car-image check vehicles.csv --out checked.csv (columns make,model,year[,package][,ref], or vehicle for stored ids; - reads stdin)");
     }
     if (!ctx.clientContext.apiKey) throw new CliError("Not signed in.", 1, "Run `car-image login` or set CAR_IMAGE_API_KEY.");
     const format = flagChoice(ctx.args.flags, "format", ["csv", "json"] as const);
