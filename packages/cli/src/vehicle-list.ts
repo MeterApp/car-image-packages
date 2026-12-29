@@ -155,8 +155,11 @@ export function parseVehicleList(text: string, format?: "csv" | "json"): Vehicle
   return list;
 }
 
-/** Answer columns a CSV gains, after the file's own; one the file already has is prefixed with `check_`. */
-const ANSWER_COLUMNS = ["status", "vehicle_id", "catalog_make", "catalog_model", "catalog_year", "match", "reason", "suggested_vehicle_id", "suggestions", "error"] as const;
+/**
+ * Answer columns a CSV gains, after the file's own; one the file already has is prefixed with `check_`.
+ * `package` is the appearance package the row's name ended in: `vehicle_id` alone is the car without it.
+ */
+const ANSWER_COLUMNS = ["status", "vehicle_id", "catalog_make", "catalog_model", "catalog_year", "match", "reason", "suggested_vehicle_id", "suggestions", "error", "package"] as const;
 /** The columns a check with `--views` adds: prepared views (0-9), the missing ones and the verified ones, space-separated. */
 const VIEW_COLUMNS = ["views_prepared", "views_missing", "views_verified"] as const;
 
@@ -179,6 +182,7 @@ function answerCells(result: VehicleCheckResult, views: boolean): string[] {
     suggested?.id ?? "",
     suggestions.map((suggestion) => `${suggestion.make}/${suggestion.model ?? ""} ${suggestion.year}${suggestion.id ? ` ${suggestion.id}` : ""}`).join(" | "),
     result.error ?? "",
+    result.vehicle?.package ?? "",
     ...viewCells,
   ];
 }

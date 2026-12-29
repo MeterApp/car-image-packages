@@ -1169,6 +1169,12 @@ export interface VehicleModelLookupResponse {
   data: {
     make: Required<VehicleMake>;
     model: { name: string; slug: string; vehicle_type: string };
+    /**
+     * The appearance package the model name ended in, when the model is offered
+     * with it in the `year` you sent (`camaro-iroc-z` in 1987: `iroc-z`). `model`,
+     * `years` and `vehicles` are then the model's, without the package.
+     */
+    package?: { slug: string; name: string };
     years: number[];
     year_ranges: YearRange[];
     vehicles: Array<{ year: number; id: VehicleId }>;
@@ -1269,7 +1275,15 @@ export interface CheckedVehicle {
   year: number;
   /** `exact` for a catalog spelling or an id; otherwise the rule that read your name. */
   match: VehicleMatchKind;
-  /** `/api/v1/images/car?vehicle=<id>`. */
+  /**
+   * The appearance package the entry's model name ended in (`camaro-iroc-z` in
+   * 1987: `iroc-z`), absent for a name without one. `id` alone is the vehicle
+   * without the package: request `image_path`, or the name you sent, to show it.
+   */
+  package?: string;
+  /** The maker's name for `package`: `IROC-Z`. */
+  package_name?: string;
+  /** `/api/v1/images/car?vehicle=<id>`, plus `&package=<package>` (and `&market=` when the list was read under one) when there is one. */
   image_path: string;
 }
 

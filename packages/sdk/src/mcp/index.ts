@@ -1351,6 +1351,9 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
               year: z.number().int(),
               /** The rule that read the name: exact, or a looser one (alias, trim, fuzzy…). */
               match: z.string(),
+              /** The appearance package the entry's model name ended in, and its maker's name; the id alone is the vehicle without it. */
+              package: z.string().optional(),
+              package_name: z.string().optional(),
               image_path: z.string(),
             })
             .nullable(),
@@ -2547,8 +2550,8 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     summary: "Browse or search the catalog; every model in a known year carries its stable vehicle id.",
     auth: "public",
     credits: "free",
-    params: ["(none) -> years", "year -> makes [{id,name,slug}]", "year + makeId -> models [{name,slug,vehicle_type,id}]", "make (slug) [+ year] -> that make's models", "make + model (slugs) -> the model's years, each with its id", "q (+ limit, year) -> fuzzy search results; a model hit carries ids {year: id} and id for the year the query named"],
-    returns: "{data:{years}} | {data:{year,makes}} | {data:{year,make_id,models}} | {data:{make,models}} | {data:{make,model,years,year_ranges,vehicles:[{year,id}]}} | {data:{query,results:[{kind,make_name,make_slug,model_name,model_slug,vehicle_type,years,year_ranges,match_kind,id?,ids?}]}}",
+    params: ["(none) -> years", "year -> makes [{id,name,slug}]", "year + makeId -> models [{name,slug,vehicle_type,id}]", "make (slug) [+ year] -> that make's models", "make + model (slugs) [+ year] -> the model's years, each with its id; with year, package names the appearance package the model name ended in (camaro-iroc-z in 1987)", "q (+ limit, year) -> fuzzy search results; a model hit carries ids {year: id} and id for the year the query named"],
+    returns: "{data:{years}} | {data:{year,makes}} | {data:{year,make_id,models}} | {data:{make,models}} | {data:{make,model,package?:{slug,name},years,year_ranges,vehicles:[{year,id}]}} | {data:{query,results:[{kind,make_name,make_slug,model_name,model_slug,vehicle_type,years,year_ranges,match_kind,id?,ids?}]}}",
     sdk: "client.vehicles({ year, makeId }) / client.vehicles({ make, model }) / client.searchVehicles(q, { limit, year })",
     cli: "car-image search porsche 911",
   },
@@ -2575,9 +2578,9 @@ export const API_REFERENCE: ApiEndpointReference[] = [
       `views: optional boolean; true adds each match's views (prepared 0-9, missing view names, verified view names) and summary.views_complete and views_verified, at most ${MAX_CHECK_VIEWS_VEHICLES} entries`,
       "market: optional; the market of sale the list is for (an ISO 3166-1 alpha-2 code; the account's default when omitted); an entry may carry its own market",
     ],
-    returns: "{data:{appearance:{market,scope}, summary:{total,match,suggestion,miss,invalid,distinct_vehicles,views_complete?,views_verified?}, results:[{index, ref?, status:match|suggestion|miss|invalid, vehicle:{id,make,make_name,model,model_name,year,match,image_path}|null, reason?:make|model|year|vehicle, suggestions?:[{make,make_name,model,model_name,year,id,image_path}], search?, error?, views?:{prepared,missing,verified}}]}, request_id}",
+    returns: "{data:{appearance:{market,scope}, summary:{total,match,suggestion,miss,invalid,distinct_vehicles,views_complete?,views_verified?}, results:[{index, ref?, status:match|suggestion|miss|invalid, vehicle:{id,make,make_name,model,model_name,year,match,package?,package_name?,image_path}|null, reason?:make|model|year|vehicle, suggestions?:[{make,make_name,model,model_name,year,id,image_path}], search?, error?, views?:{prepared,missing,verified}}]}, request_id}",
     errors: [`400 not a list of vehicles, or more than ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} entries (${MAX_CHECK_VIEWS_VEHICLES} with views)`, "401", "413 body over 1 MiB", "429 more than 10 checks a minute (Retry-After)"],
-    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
+    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A match with vehicle.package is a car named by its appearance package (camaro-iroc-z in 1987): the id alone is the car without it, so request its image_path, or the make, model and year you sent. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
     sdk: "client.checkVehicles([{ make, model, year, ref }, { vehicle }], { views, market, batchSize, onProgress }) (splits any length)",
     cli: "car-image check vehicles.csv [--views] [--market AU] --out checked.csv",
   },
