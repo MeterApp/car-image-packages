@@ -296,6 +296,16 @@ export const marketSchema = z
     "Market of sale, an ISO 3166-1 alpha-2 country code such as US, GB, DE, AU or JP. Send it only when the human named a market or the vehicles are for one: some model years look different in different markets. Today every market gets the default appearance, and the answer's appearance says which was served. A market that drives on the left (GB, AU, NZ, IE, JP) gets the right-hand-drive image (beta), and so does a URL made under it (drive: right). Omit it otherwise: the account's default market applies, if it set one. Never guess it from where the human is."
   );
 
+/** The appearance package, where a tool takes an image: the server reads its slug and refuses one the vehicle lacks. */
+export const packageSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .describe(
+    "Appearance package: a factory option that changes how the car looks outside, by its slug, such as f-sport or iroc-z. Pass it beside vehicle when resolve_vehicle returned params.package or check_vehicles vehicle.package: the vehicle id alone is the car without it. Counts as its own vehicle image. A package the car is not offered with is a free 400 that lists the ones it is. Omit it otherwise."
+  );
+
 /** A stable catalog vehicle id, as every catalog tool returns it. */
 export const vehicleIdSchema = z
   .string()
@@ -365,6 +375,7 @@ export const imageInputSchema = z
         "Camera angle, in yaw order around the car: front (0°), front-3-4 (35°, the classic hero angle, nose left), side (profile, nose left), rear-3-4 (145°, nose left), rear (180°), rear-3-4-right (215°, nose right), side-right (profile, nose right), front-3-4-right (325°, the hero angle mirrored, nose right), then top (straight down from above, nose up: a bird's-eye plan view)."
       ),
     color: colorSchema.default("silver"),
+    package: packageSchema.optional(),
     size: z
       .enum(["thumb", "small", "medium", "large"])
       .optional()
@@ -553,6 +564,7 @@ export const MCP_TOOL_SCHEMAS = {
     ...vehicleFields,
     view: z.enum(VIEWS).optional().describe("Check one camera view; omit to check all nine views."),
     color: colorSchema.default("silver"),
+    package: packageSchema.optional(),
     market: marketSchema.optional(),
   }).refine(namesOneVehicle, ONE_VEHICLE),
   check_vehicles: z.object({
@@ -960,6 +972,8 @@ const vehicleDescriptorSchema = z.looseObject({
   view: z.enum(VIEWS),
   /** A preset name, or a hex paint as #rrggbb. */
   color: z.string(),
+  /** The appearance package the image shows; absent for the car without one. */
+  package: z.string().optional(),
   width: z.number().int().optional(),
   height: z.number().int().optional(),
   fit: z.enum(FITS).optional(),
@@ -1381,6 +1395,8 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
         year: z.number().int(),
         view: z.enum(VIEWS),
         color: z.string(),
+        /** The appearance package the phrase named; pass it as `package` beside `vehicle`. */
+        package: z.string().optional(),
       }),
       display: z.looseObject({ make_name: z.string(), model_name: z.string() }).optional(),
       /** Other catalog vehicles that fit the phrase; ask when confidence is low. */
@@ -1825,7 +1841,7 @@ export function accountSummary(data: AccountSummaryInput): string {
 
 /** What {@link resolveSummary} reads: `data` of resolve_vehicle on both servers, which is `GET /api/v1/images/resolve`'s. */
 export interface ResolveSummaryInput {
-  params: { vehicle_id?: string | null; make: string; model: string; year: number | string; view: string; color: string };
+  params: { vehicle_id?: string | null; make: string; model: string; year: number | string; view: string; color: string; package?: string };
   display?: { make_name: string; model_name: string } | null;
   confidence: string;
   /** What the phrase itself said; `year` is the year the human asked for, null when they named none. */
@@ -1848,9 +1864,9 @@ export function resolveSummary(data: ResolveSummaryInput): string {
       : "";
   const caution = data.confidence === "low" ? " Confidence is low: confirm with the human before making an image." : "";
   const id = data.params.vehicle_id;
-  const render = `how it with get_car_image (in chat; create_car_image_urls for a page, app, email or document, or in a terminal), passing vehicle: "${id}", view: "${data.params.view}" and color: "${data.params.color}".`;
+  const render = `how it with get_car_image (in chat; create_car_image_urls for a page, app, email or document, or in a terminal), passing vehicle: "${id}", ${data.params.package ? `package: "${data.params.package}", ` : ""}view: "${data.params.view}" and color: "${data.params.color}".`;
   const next = id ? (otherYear || caution ? ` Once they agree, s${render}` : ` S${render}`) : "";
-  return `Resolved to ${make} ${model} ${data.params.year}, view ${data.params.view}, color ${data.params.color} (confidence ${data.confidence}).${otherYear}${caution}${next}`;
+  return `Resolved to ${make} ${model} ${data.params.year}${data.params.package ? ` with the ${data.params.package} package` : ""}, view ${data.params.view}, color ${data.params.color} (confidence ${data.confidence}).${otherYear}${caution}${next}`;
 }
 
 /** The one-line summary both servers put above a catalog search. */
@@ -2106,7 +2122,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "resolve_vehicle",
     title: "Resolve free text to image parameters",
     description:
-      'Free. The first call for any picture of a car, including one you chose yourself: turn a request such as "red 2018 Mazda MX-5 Miata side view" into the catalog vehicle and exact get_car_image parameters (vehicle_id, make, model, year, view, color), plus alternative candidates and a confidence of high, medium or low. A make and model are read by the rules the image tools read them with, so this names the vehicle they would render. Pass params.vehicle_id as vehicle to get_car_image, create_car_image_urls or create_3d_model. Ask the human to choose when confidence is low or several candidates fit, and tell them when params.year is not the year they asked for (extracted.year).',
+      'Free. The first call for any picture of a car, including one you chose yourself: turn a request such as "red 2018 Mazda MX-5 Miata side view" into the catalog vehicle and exact get_car_image parameters (vehicle_id, make, model, year, view, color, and package when the request named one), plus alternative candidates and a confidence of high, medium or low. A make and model are read by the rules the image tools read them with, so this names the vehicle they would render. Pass params.vehicle_id as vehicle to get_car_image, create_car_image_urls or create_3d_model, and params.package as package to the image tools. Ask the human to choose when confidence is low or several candidates fit, and tell them when params.year is not the year they asked for (extracted.year).',
     inputSchema: MCP_TOOL_SCHEMAS.resolve_vehicle,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.resolve_vehicle,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2192,7 +2208,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   get_image_landmarks: {
     name: "get_image_landmarks",
     title: "Get wheel positions in an image",
-    description: "Free and read-only: renders, queues and counts nothing. Takes exactly the parameters of get_car_image (vehicle id or make, model and year, view, color, market, size, width, height, fit, trim, padding, shadow, framing, background, format) and returns the reviewed wheel centres and tyre ground-contact points in pixel coordinates of the exact image those parameters deliver: wheels.status available with frame (the delivered width and height) and items [{id: visible-front or visible-rear, centre {x,y}, contact {x,y}}], pixel centres from the top-left pixel, x right and y down; a point outside the delivered frame is null, never clamped. image.etag is the ETag get_car_image answers for the same parameters (null for format auto). Otherwise wheels.status is unavailable with a reason: not_prepared (no stored image yet), not_annotated (no reviewed annotation for these bytes; only side and side-right views of a few vehicles have one today), source_changed (the image changed since review), unsupported_transform (this layout cannot be mapped) or invalid_annotation. Pass the same parameters to get_car_image to get the matching image.",
+    description: "Free and read-only: renders, queues and counts nothing. Takes exactly the parameters of get_car_image (vehicle id or make, model and year, view, color, package, market, size, width, height, fit, trim, padding, shadow, framing, background, format) and returns the reviewed wheel centres and tyre ground-contact points in pixel coordinates of the exact image those parameters deliver: wheels.status available with frame (the delivered width and height) and items [{id: visible-front or visible-rear, centre {x,y}, contact {x,y}}], pixel centres from the top-left pixel, x right and y down; a point outside the delivered frame is null, never clamped. image.etag is the ETag get_car_image answers for the same parameters (null for format auto). Otherwise wheels.status is unavailable with a reason: not_prepared (no stored image yet), not_annotated (no reviewed annotation for these bytes; only side and side-right views of a few vehicles have one today), source_changed (the image changed since review), unsupported_transform (this layout cannot be mapped) or invalid_annotation. Pass the same parameters to get_car_image to get the matching image.",
     inputSchema: MCP_TOOL_SCHEMAS.get_image_landmarks,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.get_image_landmarks,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2200,7 +2216,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
   check_vehicles: {
     name: "check_vehicles",
     title: "Check which vehicles the catalog carries",
-    description: `Free. Check a list of up to ${MAX_MCP_CHECK_VEHICLES} vehicles in one call before rendering any: which ones the catalog carries and under which vehicle id. Send each as the list spells it ({make, model, year}) or as a stored id ({vehicle}), with an optional ref that is echoed back. Each entry is read exactly as get_car_image would read it and answered as match (vehicle.id is the id to store and render by; vehicle.match is exact, or the looser rule that read the name), suggestion (not in the catalog as named; suggestions are real vehicles close to it, such as the same model in its nearest year, which is another car: ask the human before using one), miss (nothing close: skip it in every view and color) or invalid (error says what to fix). Use it for a catalog, a spreadsheet or any list of more than a few cars, instead of one lookup or one paid render per car; summary counts each status and the distinct vehicles a backfill would render. With views: true each match also carries views.prepared (0-9) and views.missing, which of its nine camera views are prepared now, and views.verified, the prepared views that are verified (a view not listed has not been verified yet, nothing more); summary.views_complete counts the vehicles with all nine prepared and summary.views_verified those whose every prepared view is verified. A longer list is work for code: car-image check <file>, or client.checkVehicles, ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} vehicles per request.`,
+    description: `Free. Check a list of up to ${MAX_MCP_CHECK_VEHICLES} vehicles in one call before rendering any: which ones the catalog carries and under which vehicle id. Send each as the list spells it ({make, model, year}) or as a stored id ({vehicle}), with an optional ref that is echoed back. Each entry is read exactly as get_car_image would read it and answered as match (vehicle.id is the id to store and render by; vehicle.match is exact, or the looser rule that read the name; pass vehicle.package, when there is one, as package beside the id), suggestion (not in the catalog as named; suggestions are real vehicles close to it, such as the same model in its nearest year, which is another car: ask the human before using one), miss (nothing close: skip it in every view and color) or invalid (error says what to fix). Use it for a catalog, a spreadsheet or any list of more than a few cars, instead of one lookup or one paid render per car; summary counts each status and the distinct vehicles a backfill would render. With views: true each match also carries views.prepared (0-9) and views.missing, which of its nine camera views are prepared now, and views.verified, the prepared views that are verified (a view not listed has not been verified yet, nothing more); summary.views_complete counts the vehicles with all nine prepared and summary.views_verified those whose every prepared view is verified. A longer list is work for code: car-image check <file>, or client.checkVehicles, ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} vehicles per request.`,
     inputSchema: MCP_TOOL_SCHEMAS.check_vehicles,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.check_vehicles,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2430,6 +2446,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
       "vehicle (a stable vehicle id such as veh_395yw8tn73ff8, from /api/v1/vehicles, /api/v1/vin or resolve; replaces make, model and year, never alongside them)",
       `view (${VIEWS.join("|")}; default front-3-4)`,
       `color (${COLORS.join("|")}, or any hex paint written bare in URLs such as 1a2b3c; default silver; JSON echoes a hex as #1a2b3c)`,
+      "package (optional; an appearance package's slug such as f-sport or iroc-z, as resolve answers params.package; vehicle alone is the car without it; its own counted vehicle image; one the vehicle is not offered with is a free 400 listing available_packages)",
       "size (thumb=256|small=512|medium=768|large=1024)",
       `w, h (1 or more px, delivered up to the stored image's own size, ${STORED_SIZE_NOTE}; both -> the output is exactly w x h)`,
       `aspect_ratio (${ASPECT_RATIOS.join("|")}; a preset for the box, natural = the car's trimmed shape; w or h complete it, both win; never with size)`,
@@ -2447,7 +2464,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
       "image bytes; headers X-Credits-Charged (0 on a plan), X-Vehicle-Images-Used, X-Vehicle-Images-Included (a number or unlimited; X-Credits-Remaining instead on the legacy credit meter), X-Image-Source (cache|prepared), X-Image-Width, X-Image-Height, X-Vehicle-Appearance (default, or default; market=AU: which appearance was served, the default one for every market today), X-Vehicle-Drive (beta: right; market=GB, right; unchanged; market=GB, default; unavailable or default; unverified, under a market that drives on the left), X-Image-Verified (YYYY-MM-DD the exact bytes were compared with the manufacturer's material for that model year and matched; absent when not checked, which does not mean wrong), ETag, X-Request-Id (Vary: Accept with format=auto). With Accept: application/json: {data:{url,expires_at,vehicle:{vehicle_id,make,model,year,view,color,…},width,height,format,appearance:{market,scope},drive?:'right'}, billing:{credits_charged:0, vehicle_images:{used,included}} (credit meter: {credits_charged,credits_remaining}), request_id}",
     errors: ["400 invalid params (also vehicle together with make/model/year)", "401 missing/invalid key", "402 plan_image_limit (used, included, requested, resets_at, pack_url, checkout_url; nothing charged; legacy credit meter: insufficient credits)", "404 vehicle not in catalog or unknown vehicle id", "429 rate limited (Retry-After)", "502 render failed (refunded)", "503 image_preparation_at_capacity: new renders resume at reset_at (Retry-After; nothing charged)"],
     notes: "On 402 stop: images already received this month keep serving; hand the human checkout_url (a higher plan) with the price, or pack_url (Image Packs); buy only when they ask or a spending mandate they set covers it. Respect Retry-After on 429.",
-    sdk: "client.getImage({ make, model, year, view, color, size, width, height, aspectRatio, resolution, fit, background, framing, trim, padding, shadow, plate, format, market }) / client.getImage({ vehicle: 'veh_…', color: '#1a2b3c' }) / client.getImageUrl(...)",
+    sdk: "client.getImage({ make, model, year, view, color, package, size, width, height, aspectRatio, resolution, fit, background, framing, trim, padding, shadow, plate, format, market }) / client.getImage({ vehicle: 'veh_…', color: '#1a2b3c' }) / client.getImageUrl(...)",
     cli: "car-image get --make Porsche --model 911 --year 2024 --view side --color red --out car.png · car-image get --vehicle veh_395yw8tn73ff8 --color 1a2b3c [--market AU]",
   },
   {
@@ -2456,7 +2473,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     summary: "Create 1-50 signed delivery URLs for browsers (no key needed to load them).",
     auth: "bearer",
     credits: "0 on a plan: each URL counts its vehicle image for the month at creation; loads and renewals add nothing. Legacy credit meter: 1 per URL at creation, 1 per renewed window",
-    params: ["images: [{make, model, year | vehicle, view?, color? (preset or hex), size?, width?, height?, fit?, background?, framing?, trim?, padding?, shadow?, plate?, format?, market?}] (or a single image object)", "market (optional; the market of sale for every image that names none: an ISO 3166-1 alpha-2 code; the account's default when omitted; not part of the URL or of what is counted)", "ttl_seconds (60-604800; default 3600)", "max_uses (0-1000; 0 = unlimited; default 0)", "renew (auto-renew past the TTL; requires max_uses 0)", "renew_days (1-365; default 365)", "header Idempotency-Key (optional; a retry with the same key and body replays the first response instead of billing again)"],
+    params: ["images: [{make, model, year | vehicle, view?, color? (preset or hex), package?, size?, width?, height?, fit?, background?, framing?, trim?, padding?, shadow?, plate?, format?, market?}] (or a single image object)", "market (optional; the market of sale for every image that names none: an ISO 3166-1 alpha-2 code; the account's default when omitted; not part of the URL or of what is counted)", "ttl_seconds (60-604800; default 3600)", "max_uses (0-1000; 0 = unlimited; default 0)", "renew (auto-renew past the TTL; requires max_uses 0)", "renew_days (1-365; default 365)", "header Idempotency-Key (optional; a retry with the same key and body replays the first response instead of billing again)"],
     returns: "201 {data:[{id,url,expires_at,max_uses,renews_until,vehicle:{vehicle_id,…},appearance:{market,scope},drive?:'right'}], billing:{charged_on:'creation',credits_charged:0,vehicle_images:{used,included},renewal?} (credit meter: credits_charged,credits_remaining,credits_per_url), request_id}; a replay carries Idempotent-Replayed: true",
     errors: ["400 invalid body or batch > 50", "401", "402 plan_image_limit (nothing counted)", "404 vehicle not in catalog", "409 same Idempotency-Key still in flight", "422 same Idempotency-Key with a different body", "429"],
     sdk: "client.createImageUrls([{ make, model, year, ...sizing }, { vehicle: 'veh_…' }], { ttlSeconds, maxUses, renew, renewDays, idempotencyKey, market })",
@@ -2468,7 +2485,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     summary: "Check up to 200 images before asking for them: whether each vehicle view is prepared (every color of it serves now), whether it would count a vehicle image this month (a view not prepared yet counts as one like any other), and whether the list fits the plan. Each answer also says whether the prepared image is verified (compared with the manufacturer's own material for that model year, and matched; false says only that it has not been verified yet). Read-only: renders, queues and counts nothing. GET with one vehicle's query lists its views, whether each is prepared and verified, their quality and how long the rest take.",
     auth: "bearer",
     credits: "free",
-    params: ["images: [{vehicle | make, model, year, view?, color?, market?, …}] (1-200 image objects, as POST /api/v1/image-urls takes)", "market (optional; the market of sale the list is for; GET takes it as a query parameter)"],
+    params: ["images: [{vehicle | make, model, year, view?, color?, package?, market?, …}] (1-200 image objects, as POST /api/v1/image-urls takes)", "market (optional; the market of sale the list is for; GET takes it as a query parameter)"],
     returns: "200 {data:{object:'image_availability_check', images:[{index,prepared,verified,counts_image,vehicle:{id,make,model,year},view,color,appearance:{market,scope}}], summary:{items,prepared,not_prepared,verified}, allowance:{period:{month_start}, vehicle_images:{used,included,would_add,fits}}|null}, request_id}",
     errors: ["400 invalid_body or invalid_params (index)", "401", "404 vehicle_not_found (index)"],
     sdk: "client.checkAvailability([{ vehicle: 'veh_…', view: 'front', color: 'red' }], { market })",
@@ -2479,7 +2496,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     summary: "Where the reviewed wheel centres and tyre ground-contact points land in the delivered pixels of the exact image GET /api/v1/images/car serves for the same query. Read-only: renders, queues and counts nothing. Only side and side-right views of a few vehicles have reviewed annotations today; the rest answer wheels.status unavailable with a reason.",
     auth: "bearer",
     credits: "free (images:read)",
-    params: ["exactly the query of GET /api/v1/images/car: make, model, year | vehicle, view, color, market, size, w, h, fit, aspect_ratio, resolution, background, framing, trim, padding, shadow, plate, format"],
+    params: ["exactly the query of GET /api/v1/images/car: make, model, year | vehicle, view, color, package, market, size, w, h, fit, aspect_ratio, resolution, background, framing, trim, padding, shadow, plate, format"],
     returns: "200 {data:{object:'image_landmarks', vehicle:{id,make,model,year}, view, color, drive:'default'|'right', image:{etag}|null (etag = the image's ETag for the same query; null for format=auto), wheels:{status:'available', reviewed_at, frame:{width,height}, items:[{id:'visible-front'|'visible-rear', centre:{x,y}|null, contact:{x,y}|null}]} | {status:'unavailable', reason:'not_prepared'|'not_annotated'|'source_changed'|'unsupported_transform'|'invalid_annotation'}, appearance:{market,scope}}, request_id}; points are pixel centres from the top-left pixel (x right, y down), null outside the delivered frame",
     errors: ["400 invalid params", "401", "403 missing images:read", "404 vehicle not in catalog or unknown vehicle id"],
     sdk: "client.getImageLandmarks({ vehicle: 'veh_…', view: 'side', color: 'red', width: 1280, market: 'GB' })",
@@ -2510,7 +2527,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     auth: "bearer",
     credits: "free",
     params: ['query: "red 2024 porsche 911 side view"', "market (optional; the market of sale as an ISO 3166-1 alpha-2 code; the account's default when omitted)"],
-    returns: "{data:{params:{vehicle_id,make,model,year,view,color}, display:{make_name,model_name}, candidates:[...], confidence:high|medium|low, image_path, appearance:{market,scope}}}",
+    returns: "{data:{params:{vehicle_id,make,model,year,view,color,package?}, display:{make_name,model_name}, candidates:[...], confidence:high|medium|low, image_path, appearance:{market,scope}}}",
     sdk: "client.resolve(query, { market })",
     cli: "car-image resolve red 2024 porsche 911 side view [--market AU]",
   },
@@ -2580,7 +2597,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     ],
     returns: "{data:{appearance:{market,scope}, summary:{total,match,suggestion,miss,invalid,distinct_vehicles,views_complete?,views_verified?}, results:[{index, ref?, status:match|suggestion|miss|invalid, vehicle:{id,make,make_name,model,model_name,year,match,package?,package_name?,image_path}|null, reason?:make|model|year|vehicle, suggestions?:[{make,make_name,model,model_name,year,id,image_path}], search?, error?, views?:{prepared,missing,verified}}]}, request_id}",
     errors: [`400 not a list of vehicles, or more than ${MAX_CHECK_VEHICLES.toLocaleString("en-US")} entries (${MAX_CHECK_VIEWS_VEHICLES} with views)`, "401", "413 body over 1 MiB", "429 more than 10 checks a minute (Retry-After)"],
-    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A match with vehicle.package is a car named by its appearance package (camaro-iroc-z in 1987): the id alone is the car without it, so request its image_path, or the make, model and year you sent. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
+    notes: "Store each match's vehicle.id and render by vehicle=<id> in every view and color. A match with vehicle.package is a car named by its appearance package (camaro-iroc-z in 1987): the id alone is the car without it, so send package=<vehicle.package> beside it, or request its image_path. A suggestion is another vehicle (the same model in its nearest year, a related model): never substitute it silently. Skip a miss in every view and color, and check misses again after catalog releases. A bad entry is answered as invalid on its own; it never fails the list.",
     sdk: "client.checkVehicles([{ make, model, year, ref }, { vehicle }], { views, market, batchSize, onProgress }) (splits any length)",
     cli: "car-image check vehicles.csv [--views] [--market AU] --out checked.csv",
   },

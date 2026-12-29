@@ -990,6 +990,17 @@ it("advertises free availability with a required vehicle selector and optional v
   expect(MCP_TOOLS.get_image_availability.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
 });
 
+it("the image tools take an appearance package, and a resolved one is named in the next call", () => {
+  for (const tool of ["get_car_image", "get_image_availability", "get_image_landmarks"] as const) {
+    expect(MCP_TOOLS[tool].inputSchema.parse({ vehicle: "veh_395yw8tn73ff8", package: " f-sport " }), tool).toMatchObject({ package: "f-sport" });
+  }
+  expect(MCP_TOOLS.create_car_image_urls.inputSchema.parse({ images: [{ vehicle: "veh_395yw8tn73ff8", package: "f-sport" }] }).images[0]).toMatchObject({ package: "f-sport" });
+  const params = { vehicle_id: "veh_395yw8tn73ff8", make: "lexus", model: "is", year: 2022, view: "side", color: "red", package: "f-sport" };
+  const summary = resolveSummary({ params, confidence: "high" });
+  expect(summary).toContain("2022 with the f-sport package");
+  expect(summary).toContain('vehicle: "veh_395yw8tn73ff8", package: "f-sport", view: "side"');
+});
+
 it("advertises free wheel landmarks with get_car_image's parameters, less the campaign labels", () => {
   const tool = MCP_TOOLS.get_image_landmarks;
   expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });

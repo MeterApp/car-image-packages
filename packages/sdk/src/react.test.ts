@@ -20,6 +20,13 @@ it("renders an img whose src is a signed URL, without the secret", async () => {
   expect(html).not.toContain(SECRET);
 });
 
+it("signs the package and the market into the URL and puts neither on the img", async () => {
+  const html = renderToStaticMarkup(await CarImage({ vehicle: "veh_395yw8tn73ff8", package: "f-sport", market: "US", alt: "car", signing: { keyId: KEY_ID, signingSecret: SECRET } }));
+  expect(html).toContain("package=f-sport");
+  expect(html).toContain("market=US");
+  expect(html).not.toMatch(/ (package|market)="/);
+});
+
 it("reads the key id and secret from the environment by default", async () => {
   vi.stubEnv("CAR_IMAGE_KEY_ID", KEY_ID);
   vi.stubEnv("CAR_IMAGE_SIGNING_SECRET", SECRET);

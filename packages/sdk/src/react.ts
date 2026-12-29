@@ -31,9 +31,10 @@ function readEnv(name: string): string | undefined {
 }
 
 export async function CarImage(props: CarImageProps): Promise<ReactElement> {
-  const { vehicle, view, color, size, width, height, fit, background, framing, trim, padding, shadow, plate, format, signing, ...img } = props;
+  // `package` is a reserved word, and `market` is part of the image's URL, never an attribute of the <img>.
+  const { vehicle, view, color, package: appearancePackage, size, width, height, aspectRatio, resolution, fit, background, framing, trim, padding, shadow, plate, format, market, signing, ...img } = props;
   const src = await carImageUrl(
-    { vehicle, view, color, size, width, height, fit, background, framing, trim, padding, shadow, plate, format },
+    { vehicle, view, color, package: appearancePackage, size, width, height, aspectRatio, resolution, fit, background, framing, trim, padding, shadow, plate, format, market },
     {
       keyId: signing?.keyId ?? readEnv("CAR_IMAGE_KEY_ID") ?? "",
       signingSecret: signing?.signingSecret ?? readEnv("CAR_IMAGE_SIGNING_SECRET") ?? "",

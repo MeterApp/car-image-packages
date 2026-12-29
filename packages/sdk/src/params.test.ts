@@ -148,6 +148,16 @@ describe("params", () => {
   });
 });
 
+it("an appearance package is sent beside the vehicle, and a blank one is the car without it", () => {
+  const params = { vehicle: "veh_395yw8tn73ff8", package: " f-sport " } as const;
+  expect(imageSearchParams(params).toString()).toBe("vehicle=veh_395yw8tn73ff8&package=f-sport");
+  expect(imageRequestBody(params)).toEqual({ vehicle: "veh_395yw8tn73ff8", package: "f-sport" });
+  expect(imageSearchParams({ ...params, package: " " }).has("package")).toBe(false);
+  expect(imageRequestBody({ ...params, package: "" })).not.toHaveProperty("package");
+  expect(() => imageSearchParams({ ...params, package: 3 } as never)).toThrow(/package must be/);
+  expect(suggestedFileName({ make: "Lexus", model: "IS", year: 2022, package: "f-sport" })).toBe("2022-lexus-is-f-sport-front-3-4.png");
+});
+
 it("a saved license plate is sent by id in a query and in JSON", () => {
   const params = { make: "Porsche", model: "911", year: 2024, plate: "plt_0123456789abcdef01234567" } as const;
   expect(imageSearchParams(params).get("plate")).toBe(params.plate);

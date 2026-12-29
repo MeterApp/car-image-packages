@@ -58,6 +58,7 @@ export function echoColor(color: string): string {
 /** Converts the zod-parsed tool input into SDK params (drops undefined optionals). */
 export function toImageParams(input: ImageInput): TaggedImageParams {
   const params: TaggedImageParams = { ...toVehicleSelector(input), view: input.view, color: input.color, format: input.format };
+  if (input.package !== undefined) params.package = input.package;
   if (input.size) params.size = input.size;
   if (input.width !== undefined) params.width = input.width;
   if (input.height !== undefined) params.height = input.height;
@@ -83,7 +84,7 @@ export function toolErrorResult(error: unknown, nextStep: (status: number) => st
     const extra: Record<string, unknown> = { status: error.status, request_id: error.requestId };
     // The REST problem's machine-readable fields, as the hosted MCP sends them: agents branch on code and retryable.
     for (const key of [
-      "code", "retryable", "parameter", "search", "next_step", "suggestions", "balance", "required_credits",
+      "code", "retryable", "parameter", "available_packages", "search", "next_step", "suggestions", "balance", "required_credits",
       "plan", "used", "included", "requested", "resets_at", "scope", "checkout_url", "next_plan", "pack_url",
     ]) {
       if (problem[key] !== undefined) extra[key] = problem[key];
@@ -115,11 +116,12 @@ export async function purchaseToolResult(run: () => Promise<{ data: { dry_run: b
   }
 }
 
-export function cliCommandFor(params: { make: string; model: string; year: number | string; view?: string; color?: string }): string {
+export function cliCommandFor(params: { make: string; model: string; year: number | string; view?: string; color?: string; package?: string }): string {
   const quote = (value: string) => (/[^A-Za-z0-9._-]/.test(value) ? JSON.stringify(value) : value);
   const parts = [`car-image get --make ${quote(params.make)} --model ${quote(params.model)} --year ${params.year}`];
   if (params.view) parts.push(`--view ${params.view}`);
   if (params.color) parts.push(`--color ${quote(colorParam(params.color))}`);
+  if (params.package) parts.push(`--package ${quote(params.package)}`);
   return parts.join(" ");
 }
 
@@ -404,7 +406,7 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
   });
 
   register("get_image_availability", async (input) => {
-    const result = await client.getImageAvailability({ ...toVehicleSelector(input), view: input.view, color: input.color, ...(input.market === undefined ? {} : { market: input.market }) });
+    const result = await client.getImageAvailability({ ...toVehicleSelector(input), view: input.view, color: input.color, ...(input.package === undefined ? {} : { package: input.package }), ...(input.market === undefined ? {} : { market: input.market }) });
     return jsonToolResult({ ...result }, imageAvailabilitySummary(result.data));
   });
   register("get_image_landmarks", async (input) => {
