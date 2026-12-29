@@ -28,6 +28,7 @@ import {
   MAX_MCP_TOOL_INPUT_ELEMENTS,
   resolveSummary,
   searchSummary,
+  toSearchSuggestions,
   toImageOptions,
   toVehicleMatch,
   vinNextStepFor,
@@ -386,7 +387,11 @@ export function buildStdioMcpServer(client: CarImageClient, toolset: McpToolset 
     // REST spells a hit make_name/model_name and omits the model on a make hit;
     // toVehicleMatch is what the remote server maps its catalog hits through too.
     const results = result.data.results.map((hit) => ({ ...toVehicleMatch(hit), ...(hit.id ? { id: hit.id } : {}), ...(hit.ids ? { ids: hit.ids } : {}) }));
-    return jsonToolResult({ ...result, data: { query: input.query, results } }, searchSummary(input.query, results.length));
+    const suggestions = result.data.suggestions && toSearchSuggestions(result.data.suggestions);
+    return jsonToolResult(
+      { ...result, data: { query: input.query, results, ...(suggestions ? { suggestions } : {}) } },
+      searchSummary(input.query, results.length, suggestions)
+    );
   });
 
   register("resolve_vehicle", async (input) => {

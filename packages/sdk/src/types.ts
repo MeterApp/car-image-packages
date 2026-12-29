@@ -1231,7 +1231,17 @@ export interface VehicleSearchResult {
 }
 
 export interface VehicleSearchResponse {
-  data: { query?: string; year?: number; results: VehicleSearchResult[] };
+  data: {
+    query?: string;
+    year?: number;
+    results: VehicleSearchResult[];
+    /**
+     * Only when no model matched a make and model in the query: up to five
+     * catalog vehicles close to it (another year, a similar model). Empty when
+     * nothing is close. Show them to a person; none of them is a match.
+     */
+    suggestions?: VehicleSuggestion[];
+  };
 }
 
 /** `GET /api/v1/vehicles/{id}`: the vehicle a stable id names, and the URLs that render it. */

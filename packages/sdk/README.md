@@ -350,7 +350,7 @@ await client.vehicles({ year: 2024 });                  // makes for a year
 await client.vehicles({ year: 2024, makeId: 7 });       // models for a year + make, each with its vehicle id
 await client.vehicles({ make: "porsche", model: "911" }); // a model's years, each with its vehicle id
 await client.vehicle("veh_395yw8tn73ff8");              // one vehicle by stable id (public)
-await client.searchVehicles("porshe 911", { limit: 5 }); // fuzzy catalog search; model hits carry ids
+await client.searchVehicles("porshe 911", { limit: 5 }); // fuzzy catalog search; model hits carry ids, and data.suggestions lists close vehicles when no model matched
 await client.checkVehicles(rows);                       // free: which of a list the catalog carries, with ids; any length
 await client.decodeVin("1HGCM82633A004352");            // free VIN decode + the catalog vehicle it maps to
 client.cachedImageUrl({ vehicle: id });                 // keyless mode=cached URL: a public preview, else 401/404, never a render

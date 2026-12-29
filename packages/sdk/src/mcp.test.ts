@@ -817,6 +817,11 @@ describe("MCP summaries both servers share", () => {
     expect(searchSummary("porsche 911", 1)).toMatch(/^1 catalog match for "porsche 911"\. .*vehicle id/);
     expect(searchSummary("911", 3)).toMatch(/^3 catalog matches/);
     expect(searchSummary("911", 3)).toContain("as vehicle to get_car_image, create_car_image_urls or create_3d_model");
+    const close = { make: "porsche", make_name: "Porsche", model: "macan", model_name: "Macan", year: 2024, id: "veh_a" };
+    const suggested = searchSummary("porsche maccane 2024", 0, [close]);
+    expect(suggested).toContain("Porsche Macan 2024 (veh_a)");
+    expect(suggested).toContain("suggestions, not matches");
+    expect(searchSummary("zzz", 0, [])).toBe(searchSummary("zzz", 0));
     expect(searchSummary("zzz", 0)).toBe(
       'No catalog match for "zzz". That is not yet a missing vehicle: try resolve_vehicle with the year, make and model, fewer words, or the manufacturer alone.'
     );

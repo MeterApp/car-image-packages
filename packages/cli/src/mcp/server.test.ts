@@ -420,6 +420,16 @@ describe("stdio MCP output schemas", () => {
     expect(summary).toContain("0 of 1 have all nine views prepared");
   });
 
+  it("passes the close vehicles of a search that matched no model, without their image paths", async () => {
+    const macan = { make: "porsche", make_name: "Porsche", model: "macan", model_name: "Macan", year: 2024, id: "veh_a" };
+    const answer = (suggestions?: unknown[]) => Response.json({ data: { query: "q", results: [], ...(suggestions ? { suggestions } : {}) }, request_id: "req_s" });
+    const { structured, summary } = await callToolWithSummary([answer([{ ...macan, image_path: "/x" }])], "search_vehicles", { query: "porsche maccane 2024" });
+    expect((structured.data as { suggestions: unknown }).suggestions).toEqual([macan]);
+    expect(summary).toContain("Porsche Macan 2024 (veh_a)");
+    const older = await callTool([answer()], "search_vehicles", { query: "porsche maccane 2024" });
+    expect(older.data).not.toHaveProperty("suggestions");
+  });
+
   it("decodes a VIN and reads or creates 3D models in the shapes the schemas promise", async () => {
     const calls: Array<{ url: string; method: string; body: unknown }> = [];
     const vin = await callTool([Response.json({ data: VIN, request_id: "req_vin" })], "decode_vin", { vin: "1hgcm82633a004352", year: 2003 }, calls);
