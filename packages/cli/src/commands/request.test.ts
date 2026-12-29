@@ -248,6 +248,11 @@ describe("car-image request", () => {
     expect(await run(["search", "zorgomobile"], fetchImpl)).toBe(1);
     expect(out.join("")).toContain("No catalog matches");
     expect(out.join("")).not.toContain("request vehicle");
+    out = [];
+    const suggestions = [{ make: "porsche", make_name: "Porsche", model: "macan", model_name: "Macan", year: 2024, id: "veh_a", image_path: "/x" }];
+    const close = mockFetch([() => Response.json({ data: { results: [], suggestions } })]);
+    expect(await run(["search", "porsche", "maccane", "2024"], close.fetchImpl)).toBe(1);
+    expect(out.join("")).toMatch(/Close to it:[\s\S]*Porsche\s+Macan\s+2024\s+veh_a/);
   });
 });
 

@@ -11,6 +11,7 @@ import { checkoutLinkToolSchema, checkoutStatusResultSchema, checkoutStatusSchem
  * entry point of the SDK has no runtime dependencies.
  */
 import * as z from "zod";
+import type { VehicleSuggestion } from "../errors.js";
 import { isColor } from "../params.js";
 import {
   CATALOG,
@@ -1278,7 +1279,12 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
     idempotent_replayed: z.boolean().optional(),
   }),
   search_vehicles: z.looseObject({
-    data: z.looseObject({ query: z.string(), results: z.array(vehicleMatchSchema) }),
+    data: z.looseObject({
+      query: z.string(),
+      results: z.array(vehicleMatchSchema),
+      /** Only when no model matched: catalog vehicles close to the one named. None is a match until the human confirms it. */
+      suggestions: z.array(vehicleSuggestionSchema.omit({ image_path: true })).optional(),
+    }),
   }),
   get_image_availability: z.looseObject({
     data: z.looseObject({
@@ -1870,8 +1876,20 @@ export function resolveSummary(data: ResolveSummaryInput): string {
   return `Resolved to ${make} ${model} ${data.params.year}${data.params.package ? ` with the ${data.params.package} package` : ""}, view ${data.params.view}, color ${data.params.color} (confidence ${data.confidence}).${otherYear}${caution}${next}`;
 }
 
-/** The one-line summary both servers put above a catalog search. */
-export function searchSummary(query: string, count: number): string {
+/** A suggestion as `search_vehicles` lists it: the vehicle and its id, without the image path. */
+export type SearchSuggestion = Pick<VehicleSuggestion, "make" | "make_name" | "model" | "model_name" | "year" | "id">;
+
+/** Keeps what `search_vehicles` advertises of the REST search's suggestions; both servers map theirs through it. */
+export function toSearchSuggestions(suggestions: readonly SearchSuggestion[]): SearchSuggestion[] {
+  return suggestions.map(({ make, make_name, model, model_name, year, id }) => ({ make, make_name, model, model_name, year, id }));
+}
+
+/** The summary both servers put above a catalog search. `suggestions` are the close vehicles of a search that matched no model. */
+export function searchSummary(query: string, count: number, suggestions: readonly SearchSuggestion[] = []): string {
+  if (suggestions.length > 0) {
+    const close = suggestions.map((s) => `${s.make_name}${s.model_name ? ` ${s.model_name}` : ""} ${s.year}${s.id ? ` (${s.id})` : ""}`).join(", ");
+    return `No catalog model matches "${query}". Close to it: ${close}. These are suggestions, not matches: ask the human which one they mean before using its vehicle id.`;
+  }
   return count
     ? `${count} catalog match${count === 1 ? "" : "es"} for "${query}". Pass a model's vehicle id (id, or ids by year) as vehicle to get_car_image, create_car_image_urls or create_3d_model.`
     : `No catalog match for "${query}". That is not yet a missing vehicle: try resolve_vehicle with the year, make and model, fewer words, or the manufacturer alone.`;
@@ -2114,7 +2132,7 @@ export const MCP_TOOLS: { [N in McpToolName]: McpToolDefinition<N> } = {
     name: "search_vehicles",
     title: "Search the vehicle catalog",
     description:
-      `Free. Browse the open vehicle catalog (${CATALOG_MAKES} makes, ${CATALOG_MODELS} models, ${CATALOG_YEARS}) by make and/or model with typo tolerance. Returns canonical make/model names, the years each model exists and match kind; a model hit carries a stable vehicle id per year (ids, and id when the query names one year) to pass as \`vehicle\` to the image and 3D tools. Use it to list a make's models, to see which years exist or to let the human choose between similar models; when you already know which car is wanted, resolve_vehicle is the one call that names it.`,
+      `Free. Browse the open vehicle catalog (${CATALOG_MAKES} makes, ${CATALOG_MODELS} models, ${CATALOG_YEARS}) by make and/or model with typo tolerance. Returns canonical make/model names, the years each model exists and match kind; a model hit carries a stable vehicle id per year (ids, and id when the query names one year) to pass as \`vehicle\` to the image and 3D tools. Use it to list a make's models, to see which years exist or to let the human choose between similar models; when you already know which car is wanted, resolve_vehicle is the one call that names it. When no model matches, suggestions lists close catalog vehicles to confirm with the human.`,
     inputSchema: MCP_TOOL_SCHEMAS.search_vehicles,
     outputSchema: MCP_TOOL_OUTPUT_SCHEMAS.search_vehicles,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -2569,7 +2587,7 @@ export const API_REFERENCE: ApiEndpointReference[] = [
     auth: "public",
     credits: "free",
     params: ["(none) -> years", "year -> makes [{id,name,slug}]", "year + makeId -> models [{name,slug,vehicle_type,id}]", "make (slug) [+ year] -> that make's models", "make + model (slugs) [+ year] -> the model's years, each with its id; with year, package names the appearance package the model name ended in (camaro-iroc-z in 1987)", "q (+ limit, year) -> fuzzy search results; a model hit carries ids {year: id} and id for the year the query named"],
-    returns: "{data:{years}} | {data:{year,makes}} | {data:{year,make_id,models}} | {data:{make,models}} | {data:{make,model,package?:{slug,name},years,year_ranges,vehicles:[{year,id}]}} | {data:{query,results:[{kind,make_name,make_slug,model_name,model_slug,vehicle_type,years,year_ranges,match_kind,id?,ids?}]}}",
+    returns: "{data:{years}} | {data:{year,makes}} | {data:{year,make_id,models}} | {data:{make,models}} | {data:{make,model,package?:{slug,name},years,year_ranges,vehicles:[{year,id}]}} | {data:{query,results:[{kind,make_name,make_slug,model_name,model_slug,vehicle_type,years,year_ranges,match_kind,id?,ids?}],suggestions?:[{make,make_name,model,model_name,year,id,image_path}]}} (suggestions: close vehicles, only when no model matched)",
     sdk: "client.vehicles({ year, makeId }) / client.vehicles({ make, model }) / client.searchVehicles(q, { limit, year })",
     cli: "car-image search porsche 911",
   },

@@ -28,9 +28,17 @@ export const searchCommand: CommandDefinition = {
       return 0;
     }
     const results = result.data.results;
-    if (results.length === 0) {
+    const suggestions = result.data.suggestions ?? [];
+    if (results.length === 0 && suggestions.length === 0) {
       ctx.io.stdout(`No catalog matches for "${query}". Try fewer words or a different spelling.\n`);
       return 1;
+    }
+    if (suggestions.length > 0) {
+      ctx.io.stdout(`No catalog model matches "${query}". Close to it:\n`);
+      const close = suggestions.map((hit) => [hit.make_name, hit.model_name ?? paint(ctx.io, "dim", "(make)"), String(hit.year), hit.id ?? "—"]);
+      ctx.io.stdout(`${table(close, ["make", "model", "year", "vehicle id"])}\n`);
+      if (results.length === 0) return 1;
+      ctx.io.stdout("\n");
     }
     const rows = results.map((hit) => {
       const view = searchHitView(hit);
