@@ -81,14 +81,20 @@ describe("writing the answers back", () => {
     expect(answerColumns(list)[0]).toBe("check_status");
     const csv = writeCheckedCsv(list, [MATCH, SUGGESTION]);
     const [header, first, second] = parseCsv(csv);
-    expect(header).toEqual(["make", "model", "year", "status", "check_status", "vehicle_id", "catalog_make", "catalog_model", "catalog_year", "match", "reason", "suggested_vehicle_id", "suggestions", "error"]);
-    expect(first).toEqual(["Mazda", "MX-5 Miata", "2018", "listed", "match", "veh_59854qbgfvar3", "mazda", "mx-5", "2018", "alias", "", "", "", ""]);
-    expect(second).toEqual(["Lexus", "TX 350", "2022", "draft", "suggestion", "", "", "", "", "", "year", "veh_8bbz514ey4ran", "lexus/tx-350 2024 veh_8bbz514ey4ran", ""]);
+    expect(header).toEqual(["make", "model", "year", "status", "check_status", "vehicle_id", "catalog_make", "catalog_model", "catalog_year", "match", "reason", "suggested_vehicle_id", "suggestions", "error", "package"]);
+    expect(first).toEqual(["Mazda", "MX-5 Miata", "2018", "listed", "match", "veh_59854qbgfvar3", "mazda", "mx-5", "2018", "alias", "", "", "", "", ""]);
+    expect(second).toEqual(["Lexus", "TX 350", "2022", "draft", "suggestion", "", "", "", "", "", "year", "veh_8bbz514ey4ran", "lexus/tx-350 2024 veh_8bbz514ey4ran", "", ""]);
+  });
+
+  it("names the package a row's name ended in, because the id alone is the car without it", () => {
+    const list = parseVehicleList("make,model,year\nMazda,MX-5 Cup,2018\n");
+    const csv = writeCheckedCsv(list, [{ ...MATCH, vehicle: { ...MATCH.vehicle!, package: "cup", package_name: "Cup" } }]);
+    expect(parseCsv(csv)[1].at(-1)).toBe("cup");
   });
 
   it("writes a semicolon file back with semicolons, and JSON with each entry beside its answer", () => {
     const list = parseVehicleList("make;model;year\nMazda;MX-5;2018\n");
-    expect(writeCheckedCsv(list, [MATCH]).split("\n")[1]).toBe("Mazda;MX-5;2018;match;veh_59854qbgfvar3;mazda;mx-5;2018;alias;;;;");
+    expect(writeCheckedCsv(list, [MATCH]).split("\n")[1]).toBe("Mazda;MX-5;2018;match;veh_59854qbgfvar3;mazda;mx-5;2018;alias;;;;;");
     const response: VehicleCheckResponse = { data: { summary: { total: 1, match: 1, suggestion: 0, miss: 0, invalid: 0, distinct_vehicles: 1 }, results: [MATCH] }, request_id: "req" };
     expect(checkedJson(list, response)).toMatchObject({ data: { results: [{ status: "match", input: { make: "Mazda", model: "MX-5", year: "2018" } }] }, request_id: "req" });
   });
