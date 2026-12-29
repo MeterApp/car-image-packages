@@ -68,6 +68,7 @@ export const IMAGE_QUERY_ALIASES: Readonly<Record<string, readonly string[]>> = 
   vehicle: ["vehicle_id"],
   view: ["angle", "camera", "perspective", "orientation"],
   color: ["colour", "paint", "paint_color", "hex", "colors"],
+  package: [],
   size: [],
   w: ["width"],
   h: ["height"],
@@ -359,6 +360,21 @@ export interface VehicleTypeOption {
   vehicleType?: VehicleType;
 }
 
+/** A request that may name an appearance package. */
+export interface PackageOption {
+  /**
+   * The appearance package: a factory option that keeps the car's body but
+   * changes how its outside looks, by its slug (`iroc-z` for a 1987 Camaro
+   * IROC-Z, `f-sport` for a 2022 Lexus IS). `resolve` answers it as
+   * `params.package` and `checkVehicles` as `vehicle.package`; send it beside
+   * the vehicle id, which alone is the car without it. A package the vehicle
+   * is not offered with is a free 400 that lists the ones it is
+   * (`available_packages`). The package is another picture, so it counts as
+   * its own vehicle image.
+   */
+  package?: string;
+}
+
 /**
  * Which appearance an answer is about. `market` is the market the request
  * was read under: its own, else the account default, else null. `scope` is
@@ -447,8 +463,8 @@ export interface ImageOptions {
   format?: RequestFormat;
 }
 
-/** One image request: `{ make, model, year }` or `{ vehicle }`, plus the options and, optionally, the market of sale and the kind of vehicle meant. */
-export type ImageParams = VehicleSelector & ImageOptions & MarketOption & VehicleTypeOption;
+/** One image request: `{ make, model, year }` or `{ vehicle }`, plus the options and, optionally, the appearance package, the market of sale and the kind of vehicle meant. */
+export type ImageParams = VehicleSelector & ImageOptions & PackageOption & MarketOption & VehicleTypeOption;
 
 /** At most this many characters (code points) in a `campaign` label, after trimming. */
 export const MAX_CAMPAIGN_LENGTH = 100;
@@ -492,6 +508,8 @@ export interface ImageRequestBody {
   year?: number;
   view?: View;
   color?: Color;
+  /** The appearance package ({@link PackageOption}). */
+  package?: string;
   width?: number;
   height?: number;
   fit?: Fit;
@@ -559,6 +577,8 @@ export interface VehicleDescriptor {
   view: View;
   /** A preset name, or a hex paint echoed as `#rrggbb`. */
   color: Color;
+  /** The appearance package the image shows; absent for the car without one. */
+  package?: string;
   width?: number;
   height?: number;
   /** Present when both dimensions were given. */
@@ -769,7 +789,7 @@ export interface CreateHostedUrlsResponse {
 }
 
 /** Free, read-only availability of one vehicle, optionally narrowed to a view and paint. */
-export type ImageAvailabilityParams = VehicleSelector & { view?: View; color?: Color } & MarketOption & VehicleTypeOption;
+export type ImageAvailabilityParams = VehicleSelector & { view?: View; color?: Color } & PackageOption & MarketOption & VehicleTypeOption;
 export type ImageQuality = "standard" | "enhanced" | "premium";
 export interface RenderEta {
   typical_seconds: number;
@@ -1076,13 +1096,15 @@ export interface OptionsResponse {
 }
 
 export interface ResolvedParams {
-  /** Stable id of the resolved catalog vehicle; `{ vehicle }` renders it again. */
+  /** Stable id of the resolved catalog vehicle; `{ vehicle }` renders it again, with `package` when there is one. */
   vehicle_id: VehicleId | null;
   make: string;
   model: string;
   year: number;
   view: View;
   color: Color;
+  /** The appearance package the phrase named (`f-sport`): send it beside the vehicle, whose id alone is the car without it. */
+  package?: string;
 }
 
 export interface ResolveCandidate {
@@ -1278,7 +1300,8 @@ export interface CheckedVehicle {
   /**
    * The appearance package the entry's model name ended in (`camaro-iroc-z` in
    * 1987: `iroc-z`), absent for a name without one. `id` alone is the vehicle
-   * without the package: request `image_path`, or the name you sent, to show it.
+   * without the package: send this as `package` beside it, or request
+   * `image_path`, to show it.
    */
   package?: string;
   /** The maker's name for `package`: `IROC-Z`. */

@@ -69,6 +69,7 @@ export const resolveCommand: CommandDefinition = {
       ["view", params.view],
       ["color", params.color],
     ];
+    if (params.package) rows.push(["package", params.package]);
     if (params.vehicle_id) rows.push(["vehicle", params.vehicle_id]);
     if (params.size) rows.push(["size", params.size]);
     if (params.width) rows.push(["width", String(params.width)]);

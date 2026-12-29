@@ -114,6 +114,11 @@ describe("vehicle and color flags", () => {
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8" })).not.toHaveProperty("market");
   });
 
+  it("takes --package beside --vehicle, and sends none without it", () => {
+    expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8", package: "f-sport" })).toMatchObject({ vehicle: "veh_395yw8tn73ff8", package: "f-sport" });
+    expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8" })).not.toHaveProperty("package");
+  });
+
   it("turns the default ground shadow off with --no-shadow, and says nothing without it", () => {
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8", shadow: false })).toMatchObject({ shadow: false });
     expect(imageParamsFromFlags({ vehicle: "veh_395yw8tn73ff8", shadow: true })).toMatchObject({ shadow: true });

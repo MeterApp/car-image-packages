@@ -107,13 +107,15 @@ export function vehicleFromFlags(flags: Record<string, FlagValue>, options: { re
   };
 }
 
-/** Builds ImageParams from --vehicle or --make/--model/--year, plus --view/--color/--size/--width/--height/--fit/--background/--framing/--trim/--padding/--no-shadow/--plate/--format/--market. */
+/** Builds ImageParams from --vehicle or --make/--model/--year, plus --view/--color/--size/--width/--height/--fit/--background/--framing/--trim/--padding/--no-shadow/--plate/--format/--package/--market. */
 export function imageParamsFromFlags(flags: Record<string, FlagValue>, options: { requireVehicle?: boolean } = {}): ImageParams {
   const params: ImageParams = { ...vehicleFromFlags(flags, options) };
   const view = flagView(flags);
   if (view) params.view = view;
   const color = flagColor(flags);
   if (color) params.color = color;
+  const appearancePackage = flagString(flags, "package")?.trim();
+  if (appearancePackage) params.package = appearancePackage;
   // A preset for --trim/--padding; the server spells it out, so it bills and caches as they would.
   const framing = flagChoice(flags, "framing", FRAMINGS);
   if (framing) {
@@ -180,7 +182,7 @@ export const getCommand: CommandDefinition = {
   name: "get",
   summary: "Download one image (one vehicle image of the month on a plan) or print a signed URL with --url",
   usage:
-    "car-image get (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view front-3-4] [--color silver|<hex>]\n               [--size thumb|small|medium|large | --width <px> [--height <px>] [--fit contain|cover|inside]] [--aspect-ratio 16:9] [--resolution hd]\n               [--background transparent|white|black|<hex>] [--framing consistent|tight|balanced | --trim [--padding <0-50>]] [--no-shadow] [--plate <plt_…>] [--format png|webp|jpg|auto]\n               [--market <country code>] [--campaign <label>] [--pieces <count>] [--out <file> | --out -] [--url] [--wait] [--notify-email] [--json]\n" +
+    "car-image get (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view front-3-4] [--color silver|<hex>] [--package <slug>]\n               [--size thumb|small|medium|large | --width <px> [--height <px>] [--fit contain|cover|inside]] [--aspect-ratio 16:9] [--resolution hd]\n               [--background transparent|white|black|<hex>] [--framing consistent|tight|balanced | --trim [--padding <0-50>]] [--no-shadow] [--plate <plt_…>] [--format png|webp|jpg|auto]\n               [--market <country code>] [--campaign <label>] [--pieces <count>] [--out <file> | --out -] [--url] [--wait] [--notify-email] [--json]\n" +
     "  An image that is not prepared yet is put in the queue and nothing is counted:\n" +
     "  the command says when to expect it. --wait waits here until it is ready; --notify-email emails the account's address when it is\n" +
     `  --view takes one of the nine angles: ${VIEWS.join(", ")} (left, right, front-left and the other corners work too)\n` +
@@ -192,6 +194,8 @@ export const getCommand: CommandDefinition = {
     "  consistent (the default) keeps one apparent scale across a vehicle's views; not with --trim or --padding\n" +
     "  --no-shadow leaves out the soft ground shadow every car image has under it (same image, nothing extra)\n" +
     "  --plate hangs one of your saved license plates on the car (your name and logo; make one in the dashboard under Plates)\n" +
+    "  --package names an appearance package by its slug (f-sport, iroc-z), as resolve and check answer it; --vehicle alone is the car without it.\n" +
+    "  It is its own vehicle image; a package the car is not offered with is a free error that lists the ones it is\n" +
     "  --market names the market of sale (a two-letter country code such as AU), for model years that look different in different markets;\n" +
     "  today every market gets the default appearance and the answer says which was served; the same image is counted once under any market.\n" +
     "  A market that drives on the left (GB, AU, NZ, IE, JP…) gets the right-hand-drive image (beta), and so does a URL made under it\n" +
@@ -202,7 +206,7 @@ export const getCommand: CommandDefinition = {
 async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<number> {
   const { io, clientContext } = ctx;
   if (isLogo) {
-    for (const flag of ["vehicle", "model", "year", "view", "color", "framing", "shadow", "plate", "market", "url", "batch", "prompt", "campaign", "pieces", "wait", "notify-email"]) {
+    for (const flag of ["vehicle", "model", "year", "view", "color", "package", "framing", "shadow", "plate", "market", "url", "batch", "prompt", "campaign", "pieces", "wait", "notify-email"]) {
       if (ctx.args.flags[flag] !== undefined) throw new CliError(`--${flag} is not supported for make logos`, 2);
     }
   }
@@ -331,7 +335,7 @@ async function readBatch(path: string): Promise<TaggedImageParams[]> {
     } else {
       throw new CliError(`Batch entry ${index} needs make, model and year, or a vehicle id`, 2);
     }
-    for (const key of ["view", "color", "size", "fit", "background", "framing", "format"] as const) {
+    for (const key of ["view", "color", "package", "size", "fit", "background", "framing", "format"] as const) {
       if (typeof record[key] === "string") (params as unknown as Record<string, unknown>)[key] = record[key];
     }
     for (const key of ["width", "height", "padding"] as const) {
@@ -343,6 +347,7 @@ async function readBatch(path: string): Promise<TaggedImageParams[]> {
     if (record.trim === true) params.trim = true;
     if (typeof record.shadow === "boolean") params.shadow = record.shadow;
     if (typeof record.plate === "string") params.plate = record.plate;
+    if (typeof record.market === "string" && record.market.trim()) params.market = record.market;
     // An entry's own campaign tracking labels override --campaign/--pieces for its URL.
     const tags = tagsOrUsageError(
       {
@@ -362,7 +367,7 @@ export const urlCommand: CommandDefinition = {
   name: "url",
   summary: "Create signed, key-free delivery URLs (each counts its vehicle image of the month) for browsers and documents",
   usage:
-    "car-image url (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view] [--color silver|<hex>] [--size|--width|--height] [--fit] [--background] [--framing|--trim] [--no-shadow] [--plate <plt_…>] [--format] [--market <country code>]\n               [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --batch images.json [--market <country code>] [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --hosted (--vehicle <veh_…> … | --batch images.json) [--market <country code>] [--json]\n" +
+    "car-image url (--make <make> --model <model> --year <year> | --vehicle <veh_…>) [--view] [--color silver|<hex>] [--package <slug>] [--size|--width|--height] [--fit] [--background] [--framing|--trim] [--no-shadow] [--plate <plt_…>] [--format] [--market <country code>]\n               [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --batch images.json [--market <country code>] [--campaign <label>] [--pieces <count>] [--ttl 3600] [--max-uses 0] [--renew [--renew-days 365]] [--idempotency-key <key>] [--json]\ncar-image url --hosted (--vehicle <veh_…> … | --batch images.json) [--market <country code>] [--json]\n" +
     "  --hosted prints hosted URLs instead, the ones to store and show on a site: they never expire, and each image counts once a month when it first loads.\n" +
     "  --campaign and --pieces tag the URLs for campaign tracking; with --batch they are the default for entries that name none, and\n" +
     "  each entry may carry its own \"campaign\" and \"pieces\" (how many pieces that URL will appear in). Never part of an image or the charge.\n" +

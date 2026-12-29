@@ -148,6 +148,9 @@ export function assertImageParams(params: ImageParams): void {
   if (params.background !== undefined && (typeof params.background !== "string" || !params.background.trim())) {
     throw new TypeError("background must be a color such as #f4f4f4, white, whitesmoke or transparent");
   }
+  if (params.package !== undefined && typeof params.package !== "string") {
+    throw new TypeError("package must be an appearance package's slug such as f-sport");
+  }
   if (params.market !== undefined) normalizeMarket(params.market);
   if (params.vehicleType !== undefined && !(VEHICLE_TYPES as readonly string[]).includes(params.vehicleType)) {
     throw new RangeError(`Invalid vehicleType ${String(params.vehicleType)}: expected one of ${VEHICLE_TYPES.join(", ")}`);
@@ -236,6 +239,8 @@ export function imageSearchParams(params: ImageParams): URLSearchParams {
   if (params.view) search.set("view", params.view);
   // The canonical URL spelling of a hex paint drops the `#`, which would otherwise need escaping.
   if (params.color) search.set("color", colorParam(params.color));
+  // Blank is the car without a package, as on the server.
+  if (params.package?.trim()) search.set("package", params.package.trim());
   if (params.size) search.set("size", params.size);
   if (params.width !== undefined) search.set("w", String(params.width));
   if (params.height !== undefined) search.set("h", String(params.height));
@@ -263,6 +268,7 @@ export function imageRequestBody(params: ImageParams): ImageRequestBody {
   if (params.view) body.view = params.view;
   // JSON takes a hex paint with or without the `#`; it is sent as written.
   if (params.color) body.color = String(params.color).trim();
+  if (params.package?.trim()) body.package = params.package.trim();
   if (params.width !== undefined) body.width = params.width;
   else if (params.size && params.height === undefined) body.width = SIZES[params.size];
   if (params.height !== undefined) body.height = params.height;
@@ -294,6 +300,7 @@ export function suggestedFileName(params: ImageParams): string {
     params.make !== undefined && params.model !== undefined && params.year !== undefined
       ? [String(normalizeYear(params.year)), slug(String(params.make)), slug(String(params.model))]
       : [String(params.vehicle ?? "vehicle").trim()];
+  if (params.package) vehicle.push(slug(params.package));
   const parts = [...vehicle, params.view ?? "front-3-4"];
   const color = params.color === undefined ? undefined : colorParam(params.color);
   if (color && color !== "silver") parts.push(color);
