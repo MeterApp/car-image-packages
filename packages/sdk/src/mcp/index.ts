@@ -1271,6 +1271,8 @@ export const MCP_TOOL_OUTPUT_SCHEMAS = {
       })),
       notify: z.looseObject({ webhook_event: z.string(), webhooks_url: z.string(), docs_url: z.string() }),
     }).optional(),
+    /** Images that could not be prepared today, each by its place in `data`: the URL answers 502 until it is asked for again after the wait. */
+    unavailable: z.array(z.looseObject({ index: z.number().int(), code: z.string(), retry_after_seconds: z.number() })).optional(),
     /** The campaign every URL shares, when they share one, and the sum of the URLs' pieces, when any has a count. */
     campaign: z.string().optional(),
     pieces: z.number().int().optional(),
@@ -1984,6 +1986,18 @@ export interface ImageUrlsSummaryInput {
   idempotent_replayed?: boolean;
   /** Images not prepared yet, queued by the call. */
   queue?: { images: ReadonlyArray<{ eta: { typical_seconds: number } }> };
+  /** Images that could not be prepared today. */
+  unavailable?: ReadonlyArray<{ index: number; retry_after_seconds: number }>;
+}
+
+/** One sentence on the images of a signed-URL result that could not be prepared today; empty when there are none. */
+export function imageUnavailableSentence(result: Pick<ImageUrlsSummaryInput, "unavailable">): string {
+  const failed = result.unavailable ?? [];
+  if (failed.length === 0) return "";
+  const one = failed.length === 1;
+  const hours = Math.max(1, Math.ceil(Math.max(...failed.map((image) => image.retry_after_seconds)) / 3600));
+  return ` ${one ? "One image" : `${failed.length} images`} could not be prepared today (position ${failed.map((image) => image.index + 1).join(", ")} in the request): ` +
+    `do not display ${one ? "its URL, which answers" : "their URLs, which answer"} an error. Tell the person, and ask for ${one ? "it" : "them"} again in about ${hours} hour${hours === 1 ? "" : "s"}.`;
 }
 
 /** One sentence on the images of a signed-URL result that are still being prepared; empty when all are ready. */
@@ -2032,7 +2046,7 @@ export function imageUrlsSummary(result: ImageUrlsSummaryInput): string {
   const renewsUntil = result.data.find((item) => item.renews_until)?.renews_until ?? null;
   const lifetime = `they expire at ${result.data[0]?.expires_at ?? "the stated time"}${renewsUntil ? ` and renew on load${images ? "" : ", one credit per window,"} until ${renewsUntil}` : ""}`;
   const display = `For chat, paste each markdown image directly in the final reply, outside code fences (or use ![vehicle description](url) for an older result). No key needed; ${lifetime}. Reuse these URLs; do not call another paid image tool to display them.`;
-  const queue = imageQueueSentence(result);
+  const queue = imageQueueSentence(result) + imageUnavailableSentence(result);
   return result.idempotent_replayed
     ? `Replayed the result stored for this idempotency_key: ${urls}, ${images ? charged : `charged ${charged} the first time and nothing now`}. ${display}${queue}`
     : images

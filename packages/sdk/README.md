@@ -394,7 +394,7 @@ const image = await client.waitForImage({ vehicle: id, view: "side" }, {
 await client.getImage({ vehicle: id, view: "side" }, { notify: "email" }).catch(() => {});
 ```
 
-Signed URLs are made either way. `createImageUrls` queues the images that are not prepared and lists them under `queue.images` (each with its `index` in the request and its `eta`); such a URL answers `409 image_queued` until its image is prepared and serves it from then on, so you can store the URL now and start using it at `estimated_ready_at`.
+Signed URLs are made either way. `createImageUrls` queues the images that are not prepared and lists them under `queue.images` (each with its `index` in the request and its `eta`); such a URL answers `409 image_queued` until its image is prepared and serves it from then on, so you can store the URL now and start using it at `estimated_ready_at`. An image that could not be prepared today is listed under `unavailable` instead: skip its URL and ask again after `retry_after_seconds`.
 
 ```ts
 const { data, queue } = await client.createImageUrls(images, { notify: "email" });
