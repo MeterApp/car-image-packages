@@ -832,6 +832,10 @@ describe("MCP summaries both servers share", () => {
     expect(imageUrlsSummary(minted)).toContain(
       "Created 2 signed URLs; charged 2 credits, 98 remaining."
     );
+    expect(imageUrlsSummary(minted)).not.toContain("could not be prepared");
+    expect(imageUrlsSummary({ ...minted, unavailable: [{ index: 1, retry_after_seconds: 9_600 }] })).toContain(
+      "One image could not be prepared today (position 2 in the request): do not display its URL, which answers an error. Tell the person, and ask for it again in about 3 hours."
+    );
     const replay = imageUrlsSummary({ ...minted, idempotent_replayed: true });
     expect(replay).toContain("Replayed the result stored for this idempotency_key: 2 signed URLs, charged 2 credits the first time and nothing now.");
     expect(replay).toContain("they expire at 2026-09-23T12:00:00.000Z");

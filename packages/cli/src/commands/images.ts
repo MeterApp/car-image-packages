@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, paintColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type ImageQueue, type MakeLogoParams, type Size, type TaggedImageParams, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
+import { ASPECT_RATIOS, COLORS, FITS, FRAMINGS, MARKET_PATTERN, MAX_PADDING_PERCENT, REQUEST_FORMATS, RESOLUTIONS, SIZES, VIEWS, campaignTags, isColor, isHexColor, paintColor, parseView, suggestedFileName, type CampaignTags, type ImageParams, type ImageQueue, type MakeLogoParams, type Size, type TaggedImageParams, type UnavailableImage, type VehicleSelector, type View } from "@meterapp/car-image-sdk";
 import { MAKE_LOGO_NOTICE } from "@meterapp/car-image-sdk/mcp";
 import { flagBoolean, flagChoice, flagInteger, flagString, requireString, type FlagValue } from "../args.js";
 import type { CommandContext, CommandDefinition } from "../context.js";
@@ -226,7 +226,7 @@ async function runImageCommand(ctx: CommandContext, isLogo = false): Promise<num
       io.stdout(`${result.data.url}\n`);
       if (!io.quiet) {
         io.stderr(`Expires ${result.data.expires_at} · ${billingClause(result.billing)} · request ${result.request_id}\n`);
-        for (const line of queueLines(result.queue, 1)) io.stderr(`${line}\n`);
+        for (const line of [...queueLines(result.queue, 1), ...unavailableLines(result.unavailable, 1)]) io.stderr(`${line}\n`);
       }
     }
     return 0;
@@ -418,7 +418,7 @@ export const urlCommand: CommandDefinition = {
       io.stderr(
         `${result.data.length} URL${result.data.length === 1 ? "" : "s"}${first ? `, expire ${first.expires_at}, max uses ${first.max_uses === 0 ? "unlimited" : first.max_uses}` : ""} · ${billingClause(result.billing)}${campaignClause(result)} · request ${result.request_id}\n`
       );
-      for (const line of queueLines(result.queue, result.data.length)) io.stderr(`${line}\n`);
+      for (const line of [...queueLines(result.queue, result.data.length), ...unavailableLines(result.unavailable, result.data.length)]) io.stderr(`${line}\n`);
     }
     return 0;
   },
@@ -439,6 +439,15 @@ export function queueLines(queue: ImageQueue | undefined, total: number): string
   const they = queued.length === 1 ? "it is" : "they are";
   lines.push(queue?.notify.email?.requested ? `The address on the account is emailed when ${they} ready.` : `Add --notify-email to be emailed when ${they} ready; webhook endpoints get image.ready.`);
   return lines;
+}
+
+/** What to say about the images of a signed-URL answer that could not be prepared today: their URLs fail for now. */
+export function unavailableLines(unavailable: readonly UnavailableImage[] | undefined, total: number): string[] {
+  const failed = unavailable ?? [];
+  if (failed.length === 0) return [];
+  const wait = formatWait(Math.max(...failed.map((image) => image.retry_after_seconds)));
+  if (total === 1) return [`The image could not be prepared today, so its URL fails for now. Ask again in about ${wait}.`];
+  return [`Could not be prepared today: ${failed.map((image) => `#${image.index + 1}`).join(", ")} (by position in the request). ${failed.length === 1 ? "Its URL fails" : "Their URLs fail"} for now. Ask again in about ${wait}.`];
 }
 
 /** ` · campaign "…", 2,500 pieces` when the answer echoes campaign tracking labels. */

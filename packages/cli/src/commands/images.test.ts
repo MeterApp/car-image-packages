@@ -390,4 +390,12 @@ describe("queueLines", () => {
     expect(queueLines({ images: [{ index: 0, queued_at: "", eta: eta(480) }], notify: notify(true) }, 1))
       .toEqual(["The image is not ready yet and in the queue: expected in about 8m (around 2026-12-02T12:16:00Z, an estimate). The URL works from then on.", "The address on the account is emailed when it is ready."]);
   });
+
+  it("says which images could not be prepared today and when to ask again", async () => {
+    const { unavailableLines } = await import("./images.js");
+    const failed = (index: number) => ({ index, code: "render_failed" as const, retry_after_seconds: 9_600 });
+    expect(unavailableLines(undefined, 1)).toEqual([]);
+    expect(unavailableLines([failed(0)], 1)).toEqual(["The image could not be prepared today, so its URL fails for now. Ask again in about 2h 40m."]);
+    expect(unavailableLines([failed(1), failed(2)], 3)).toEqual(["Could not be prepared today: #2, #3 (by position in the request). Their URLs fail for now. Ask again in about 2h 40m."]);
+  });
 });
