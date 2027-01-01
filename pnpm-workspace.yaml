@@ -1,6 +1,10 @@
 packages:
   - "packages/*"
 linkWorkspacePackages: true
+
+# Share dependency graphs across checkouts on every platform and in CI.
+virtualStoreType: global
+
 overrides:
   "@modelcontextprotocol/sdk@<1.32.0": "^1.32.0"
   "body-parser@<2.4.0": "^2.4.0"
