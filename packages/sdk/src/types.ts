@@ -317,12 +317,13 @@ export const VEHICLE_ID_PATTERN = /^veh_[0-9a-hjkmnp-tv-z]{13}$/;
  * The market of sale: an ISO 3166-1 alpha-2 country code such as `US`, `GB`,
  * `DE`, `AU` or `JP`, in any case (the server answers in upper case). It
  * matters when the same model year looks different in different markets.
- * Today every market gets the default appearance, and each answer says which
- * was served ({@link Appearance}). Optional everywhere; an account may keep a
+ * A vehicle whose own images we have published for that market is served as
+ * the car sold there; every other vehicle gets the default appearance, and
+ * each answer says which was served ({@link Appearance}). Optional everywhere; an account may keep a
  * default (`default_market` on {@link AccountResponse}), which an explicit
- * market always overrides. It is never part of what is counted: the same
- * vehicle, color and view with and without a market is the same counted
- * vehicle image.
+ * market always overrides. A market's own image counts as its own vehicle
+ * image; otherwise the same vehicle, color and view with and without a market
+ * is the same counted vehicle image.
  *
  * Right-hand drive (beta): a market that drives on the left (`GB`, `AU`,
  * `NZ`, `IE`, `JP` and the others; `UK` is read as `GB`) gets the same
@@ -378,9 +379,8 @@ export interface PackageOption {
 /**
  * Which appearance an answer is about. `market` is the market the request
  * was read under: its own, else the account default, else null. `scope` is
- * `default` when the model year's default appearance was served, which is
- * every answer today, and `market` once an appearance specific to that
- * market is served instead.
+ * `default` when the model year's default appearance was served, and
+ * `market` when the market's own was.
  */
 export interface Appearance {
   market: Market | null;
