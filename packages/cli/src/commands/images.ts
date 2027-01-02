@@ -197,7 +197,8 @@ export const getCommand: CommandDefinition = {
     "  --package names an appearance package by its slug (f-sport, iroc-z), as resolve and check answer it; --vehicle alone is the car without it.\n" +
     "  It is its own vehicle image; a package the car is not offered with is a free error that lists the ones it is\n" +
     "  --market names the market of sale (a two-letter country code such as AU), for model years that look different in different markets;\n" +
-    "  today every market gets the default appearance and the answer says which was served; the same image is counted once under any market.\n" +
+    "  a vehicle whose own images we have published for that market is served as the car sold there, and the answer says which was served;\n" +
+    "  a market's own image counts as its own vehicle image, otherwise a market never changes the count.\n" +
     "  A market that drives on the left (GB, AU, NZ, IE, JP…) gets the right-hand-drive image (beta), and so does a URL made under it\n" +
     CAMPAIGN_HELP,
   run: (ctx) => runImageCommand(ctx),
